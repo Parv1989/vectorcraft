@@ -1209,13 +1209,21 @@ pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui, rows: CharacterRow
         controls = controls.axes(FaceAxes::new(axes, instances).italic(face_of(&current.font_style).2));
     }
     let out = controls.show(ui);
+    let picked_recent = (settings.recent != before.recent).then(|| settings.recent.first().cloned()).flatten();
     font_menu::store_picker_settings(app, &before, settings);
     let CharacterControlsOutput { picker, preview_family, edits, .. } = out;
     if let Some(owner) = picker {
         font_menu::apply_preview(app, owner, preview_family);
     }
+    let mut picked_family = false;
     for event in edits {
+        if matches!(event.value(), Some(CharacterChange::Family(_)) | Some(CharacterChange::Style(_))) {
+            picked_family = true;
+        }
         apply_character_event(app, event);
+    }
+    if !picked_family && let Some(family) = picked_recent {
+        font_menu::apply_family(app, EditEvent::set(craft::behavior::Mixed::Mixed, family, "Font family".into(), None), None);
     }
 }
 

@@ -515,6 +515,25 @@ fn alt_click_applies_the_selection_to_the_clicked_object() {
     assert!(s.execute("appearance.copyFrom", &json!({"source": src.0, "reverse": true})).is_err(), "nothing to copy from");
 }
 
+#[test]
+fn eyedropper_reverse_with_range_styles_only_those_characters() {
+    let mut s = session();
+    let src = id_of(s.execute("text.create", &json!({"x": 10, "y": 100, "text": "Source", "size": 24})).unwrap());
+    s.execute("paint.setFill", &json!({"color": "#ff0000"})).unwrap();
+    let dst = id_of(s.execute("text.create", &json!({"x": 10, "y": 200, "text": "Hello", "size": 12})).unwrap());
+    s.execute("select.set", &json!({"ids": [src.0]})).unwrap();
+    s.execute("appearance.copyFrom", &json!({"source": dst.0, "reverse": true, "range": [1, 4]})).unwrap();
+    let NodeKind::Text(t) = node(&s, dst).kind else { panic!("not type") };
+    assert_eq!(t.runs.len(), 3, "only middle range 'ell' is styled");
+    assert_eq!(t.runs[0].text, "H");
+    assert_eq!(t.runs[0].style.size, 12.0);
+    assert_eq!(t.runs[1].text, "ell");
+    assert_eq!(t.runs[1].style.size, 24.0);
+    assert_eq!(t.runs[1].style.fill.color().unwrap().to_hex(), "#ff0000");
+    assert_eq!(t.runs[2].text, "o");
+    assert_eq!(t.runs[2].style.size, 12.0);
+}
+
 /// #4382: with nothing selected, a click picks up an object's attributes and an Alt-click puts
 /// them on the object clicked, as the reference app's Eyedropper does.
 #[test]

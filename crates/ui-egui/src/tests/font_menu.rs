@@ -239,3 +239,26 @@ fn show_samples_on_white_is_a_saved_preference_the_menus_follow() {
     let older: vectorcraft_engine::Prefs = serde_json::from_str("{}").unwrap();
     assert!(!older.font_samples_on_white, "preferences saved before it read as off");
 }
+
+#[test]
+fn picking_a_font_in_character_panel_and_font_fields_changes_the_texts_font() {
+    use super::panel_harness::Panel;
+    // 1. Control bar / Contextual Task Bar (`font_menu::font_fields`).
+    {
+        let mut app = VectorcraftApp::new(Session::new(), Default::default());
+        let id = selected_inter(&mut app);
+        let mut panel = Panel::new(app, crate::font_menu::font_fields);
+        panel.click("Font Family");
+        panel.click("Adobe Garamond Pro");
+        assert_eq!(font_of(&panel.app(), id), "Adobe Garamond Pro", "font_fields click should change font");
+    }
+    // 2. Character / Properties panel (`panels::character::show`).
+    {
+        let mut app = VectorcraftApp::new(Session::new(), Default::default());
+        let id = selected_inter(&mut app);
+        let mut panel = Panel::new(app, crate::panels::character::show);
+        panel.click("Font family");
+        panel.click("Adobe Garamond Pro");
+        assert_eq!(font_of(&panel.app(), id), "Adobe Garamond Pro", "character panel click should change font");
+    }
+}

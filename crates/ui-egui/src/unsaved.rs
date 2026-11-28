@@ -139,6 +139,9 @@ fn show_question(app: &mut VectorcraftApp, guard: &CloseGuard<u64>, uid: u64) ->
     dialogs.with(|h| {
         h.open(UnsavedChangesDialog::new(scope, name).remaining(remaining));
     });
+    if let Some(ctx) = &app.ui_ctx {
+        ctx.request_repaint();
+    }
     Ok(())
 }
 
@@ -526,5 +529,33 @@ mod tests {
         app.run("file.save", json!({"path": "/docs/saved.vectorcraft"})).unwrap();
         assert_eq!(quit(&mut app), json!({"ok": true, "result": null}));
         assert_eq!(app.ui.status, "quit");
+    }
+
+    #[test]
+    fn keyboard_y_saves_unsaved_changes_dialog() {
+        let mut app = app();
+        new_doc(&mut app, true);
+        let (ctx, picker) = ready_with_picks(&mut app);
+        assert_eq!(app.run("file.close", json!({ "index": 0 })).unwrap(), json!({ "pending": KIND }));
+        assert!(question_open(&app));
+        // Two frames so focus lands in the dialog and its footer registers its mnemonic keys.
+        crate::testing::app_frame(&mut app, &ctx, egui::RawInput::default());
+        crate::testing::app_frame(&mut app, &ctx, egui::RawInput::default());
+        let press_y = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::Y,
+                physical_key: Some(egui::Key::Y),
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        crate::testing::app_frame(&mut app, &ctx, press_y);
+        assert!(!question_open(&app), "pressing Y should answer Yes and close the unsaved-changes dialog");
+        assert!(app.file_dialog_open(), "Yes on an untitled document opens Save As");
+        save_as_out(&mut app, &ctx, &picker);
+        assert_eq!(picker.written(), vec!["out.vectorcraft".to_string()]);
+        assert_eq!(docs(&app), 0);
     }
 }

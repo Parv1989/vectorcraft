@@ -64,6 +64,8 @@ pub struct EyedropperTool {
     image_trace_ignore_color: Option<Value>,
     /// The gradient mesh points the tool switched from had picked, each a mesh and a point index.
     mesh_points: Vec<(NodeId, usize)>,
+    /// Alt-drag over a target text object to apply sampled style to a character range: `(id, anchor, caret)`.
+    alt_text_drag: Option<(NodeId, usize, usize)>,
 }
 
 /// The point of each of `points` that a selected, editable gradient mesh in `cx` has.
@@ -545,8 +547,28 @@ impl Tool for EyedropperTool {
     }
 
     fn pointer(&mut self, cx: &ToolContext, ev: &PointerEvent) -> Vec<Action> {
-        if ev.kind != PointerKind::Down {
-            return vec![];
+        match ev.kind {
+            PointerKind::Drag => {
+                if let Some((id, _, caret)) = &mut self.alt_text_drag
+                    && let Some(NodeKind::Text(t)) = cx.doc.node(*id).map(|n| &n.kind)
+                {
+                    let lay = vectorcraft_text::layout(vectorcraft_text::FontDb::global(), t);
+                    *caret = vectorcraft_text::hit_byte(&lay, t.xf.inverse() * ev.pos);
+                }
+                return vec![];
+            }
+            PointerKind::Up => {
+                let Some((id, anchor, caret)) = self.alt_text_drag.take() else { return vec![] };
+                let params = if anchor != caret {
+                    let (start, end) = if anchor <= caret { (anchor, caret) } else { (caret, anchor) };
+                    json!({ "source": id.0, "reverse": true, "range": [start, end] })
+                } else {
+                    json!({ "source": id.0, "reverse": true })
+                };
+                return vec![Action::Exec("appearance.copyFrom".into(), params)];
+            }
+            PointerKind::Down => {}
+            _ => return vec![],
         }
         let Some(click) = self.click(cx, ev.pos, ev.mods) else { return vec![] };
         match click {
@@ -569,6 +591,14 @@ impl Tool for EyedropperTool {
                 vec![Action::Exec("object.mesh.setPointColor".into(), params)]
             }
             Click::CopyFrom(src, how) => {
+                if how == Some("reverse")
+                    && let Some(NodeKind::Text(t)) = cx.doc.node(src).map(|n| &n.kind)
+                {
+                    let lay = vectorcraft_text::layout(vectorcraft_text::FontDb::global(), t);
+                    let byte = vectorcraft_text::hit_byte(&lay, t.xf.inverse() * ev.pos);
+                    self.alt_text_drag = Some((src, byte, byte));
+                    return vec![];
+                }
                 let params = match how {
                     Some(how) => json!({ "source": src.0, how: true }),
                     None => json!({ "source": src.0 }),
@@ -645,6 +675,16 @@ impl Tool for EyedropperTool {
     fn overlays(&self, cx: &ToolContext) -> Vec<Overlay> {
         let mut out =
             if self.text_selection.options().get("editing").is_some_and(|v| !v.is_null()) { self.text_selection.overlays(cx) } else { vec![] };
+        if let Some((id, anchor, caret)) = self.alt_text_drag
+            && anchor != caret
+            && let Some(NodeKind::Text(t)) = cx.doc.node(id).map(|n| &n.kind)
+        {
+            let (a, b) = if anchor <= caret { (anchor, caret) } else { (caret, anchor) };
+            let lay = vectorcraft_text::layout(vectorcraft_text::FontDb::global(), t);
+            for q in vectorcraft_text::selection_quads(&lay, a, b) {
+                out.push(Overlay::Highlight { quad: q.map(|p| t.xf * p), color: [60, 120, 255, 90] });
+            }
+        }
         out.extend(live_points(cx, &self.mesh_points).map(|(_, p)| Overlay::Anchor { p, color: crate::draw2::FEEDBACK, filled: true, size: 5.0 }));
         out
     }
@@ -669,6 +709,7 @@ impl Tool for EyedropperTool {
 
     /// A dropped press (a long or canceled touch) leaves an armed pick waiting for its click.
     fn drop_press(&mut self, _cx: &ToolContext) -> Vec<Action> {
+        self.alt_text_drag = None;
         vec![]
     }
 
@@ -1127,6 +1168,39 @@ mod tests {
         assert_eq!(t.pointer(&cx(&d, &s, &p), &at(alt)), vec![Action::Exec("appearance.copyFrom".into(), json!({"source": id.0, "reverse": true}))]);
         let both = Mods { alt: true, shift: true, ..Default::default() };
         assert_eq!(t.pointer(&cx(&d, &s, &p), &at(both)), vec![Action::Exec("appearance.copyFrom".into(), json!({"source": id.0, "append": true}))]);
+    }
+
+    #[test]
+    fn alt_drag_on_text_sends_reverse_with_range_and_alt_click_whole() {
+        use vectorcraft_doc::{CharStyle, Document, TextObject};
+        let mut d = Document::new(500.0, 500.0);
+        let l = d.layers[0].id;
+        let id = d.alloc_id();
+        let text = TextObject::point(Point::new(100.0, 150.0), "Hello", CharStyle { size: 40.0, ..Default::default() });
+        d.insert(Some(l), 0, Node::new(id, NodeKind::Text(Box::new(text)))).unwrap();
+        let (s, p) = (Selection::default(), paint());
+        let c = cx(&d, &s, &p);
+        let NodeKind::Text(t) = &d.node(id).unwrap().kind else { panic!("text") };
+        let lay = vectorcraft_text::layout(vectorcraft_text::FontDb::global(), t);
+        let pos_at = |byte: usize| {
+            let (a, b) = vectorcraft_text::caret_position(&lay, byte);
+            t.xf * a.midpoint(b)
+        };
+        let alt = Mods { alt: true, ..Default::default() };
+        let mut tool = EyedropperTool::default();
+        let p0 = pos_at(1);
+        let p1 = pos_at(4);
+        assert!(tool.pointer(&c, &PointerEvent::new(PointerKind::Down, p0.x, p0.y).with_mods(alt)).is_empty());
+        assert!(tool.pointer(&c, &PointerEvent::new(PointerKind::Drag, p1.x, p1.y).with_mods(alt)).is_empty());
+        assert!(!tool.overlays(&c).is_empty(), "Alt-drag shows character highlight");
+        let up = tool.pointer(&c, &PointerEvent::new(PointerKind::Up, p1.x, p1.y).with_mods(alt));
+        assert_eq!(up, vec![Action::Exec("appearance.copyFrom".into(), json!({"source": id.0, "reverse": true, "range": [1, 4]}))]);
+        assert!(tool.overlays(&c).is_empty());
+
+        // Plain Alt-click without drag applies to the whole text box.
+        assert!(tool.pointer(&c, &PointerEvent::new(PointerKind::Down, p0.x, p0.y).with_mods(alt)).is_empty());
+        let up = tool.pointer(&c, &PointerEvent::new(PointerKind::Up, p0.x, p0.y).with_mods(alt));
+        assert_eq!(up, vec![Action::Exec("appearance.copyFrom".into(), json!({"source": id.0, "reverse": true}))]);
     }
 
     #[test]

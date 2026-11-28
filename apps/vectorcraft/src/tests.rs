@@ -59,6 +59,35 @@ fn command_line_files_wait_for_the_choice_about_a_stopped_plug_in() {
     assert_eq!(*read.borrow(), files, "opened with no choice up");
 }
 
+/// The desktop host's file service reaches `app.host`, so `Save`, `Save As`, `Save a Copy`,
+/// `Save as Template`, and `UnsavedChangesDialog` -> Yes open the save picker instead of
+/// failing with `NullFiles`.
+#[test]
+fn host_file_service_reaches_save_flow() {
+    let ctx = egui::Context::default();
+    let wake = craft::host::Wake::new(|| {});
+    let (files, _panels) = file_service(wake, Default::default());
+    let files = Arc::new(files);
+    craft::host::Host::builder(craft::host::AppInfo {
+        id: vectorcraft_ui_egui::os_window::SETTINGS_APP_ID,
+        name: vectorcraft_ui_egui::os_window::name(),
+        version: vectorcraft_ui_egui::os_window::version(),
+    })
+    .files(files)
+    .install(&ctx);
+
+    let mut app = VectorcraftApp::new(vectorcraft_engine::Session::new(), vectorcraft_ui_egui::Services::default());
+    if let Some(host) = craft::host::Host::try_of_ctx(&ctx) {
+        app.host = host;
+    }
+    app.adopt_context(&ctx);
+    for cmd in ["file.save", "file.saveAs", "file.saveCopy", "file.saveAsTemplate"] {
+        app.run("file.new", serde_json::json!({"width": 100, "height": 100})).unwrap();
+        let r = app.run(cmd, serde_json::json!({})).unwrap();
+        assert_eq!(r["pending"], "fileDialog", "{cmd} should open the save file dialog: {r}");
+    }
+}
+
 #[test]
 fn opening_files_unminimizes_and_focuses_the_window() {
     let ctx = egui::Context::default();

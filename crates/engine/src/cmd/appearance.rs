@@ -1808,6 +1808,20 @@ fn target_contents(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({ "ids": ids.iter().map(|i| i.0).collect::<Vec<_>>() }))
 }
 
+fn opt_text_range(p: &Value) -> Result<Option<(usize, usize)>> {
+    let Some(v) = p.get("range").filter(|v| !v.is_null()) else {
+        return Ok(None);
+    };
+    let Some([a, b]) = v.as_array().map(Vec::as_slice) else {
+        return Err(bad("appearance.copyFrom", "`range` must be [start, end]"));
+    };
+    let (Some(start), Some(end)) = (a.as_u64(), b.as_u64()) else {
+        return Err(bad("appearance.copyFrom", "`range` must be [start, end]"));
+    };
+    let (start, end) = (start as usize, end as usize);
+    Ok((start != end).then_some(if start <= end { (start, end) } else { (end, start) }))
+}
+
 /// Sample enabled attributes with transform-aware character dimensions and atomic validation.
 fn copy_from(s: &mut Session, p: &Value) -> Result<Value> {
     const C: &str = "appearance.copyFrom";
@@ -1851,6 +1865,12 @@ fn copy_from(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let range = if !defaults_only && !reverse && !append && p.get("ids").is_none() {
         super::textedit::editing_range(s)?.filter(|(_, a, b)| a != b)
+    } else if reverse && !defaults_only && !append {
+        if let Some((start, end)) = opt_text_range(p)? {
+            Some((clicked, start, end))
+        } else {
+            super::textedit::editing_range(s)?.filter(|(id, a, b)| *id == clicked && a != b)
+        }
     } else {
         None
     };

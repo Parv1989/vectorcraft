@@ -197,9 +197,9 @@ pub(crate) fn font_fields(app: &mut VectorcraftApp, ui: &mut Ui) {
         applied = true;
         apply_family(app, event, style.clone());
     }
-    // A style row of the family the field shows sets no new family value.
-    if !applied && let (Some(family), Some(style)) = (out.picked, style) {
-        apply_font(app, &family, Some(&style), Live::Released);
+    // A style row of the family the field shows sets no new family value, and a row pick may report `picked` directly.
+    if !applied && let Some(family) = out.picked {
+        apply_font(app, &family, style.as_deref(), Live::Released);
     }
     let styles = FontDb::global().styles(&s.font_family);
     let entries: Vec<Entry<String>> = styles.iter().map(|name| Entry::new(name.clone(), name.clone())).collect();

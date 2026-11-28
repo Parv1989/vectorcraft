@@ -319,7 +319,7 @@ fn a_command_asks_for_a_file_and_goes_on_with_the_answer() {
     let rows: [(&str, PickKind, Answer, Then); 3] = [
         (
             "file.open",
-            PickKind::Open,
+            PickKind::OpenMany,
             |p| p.answer(&["/art/a.svg"]),
             |app, _| {
                 assert_eq!(app.session.documents().len(), 2);
@@ -737,6 +737,26 @@ fn on_linux_documents_close_while_a_dialog_is_open() {
     assert!(app.file_dialog_open());
     app.run("app.quit", json!({})).unwrap();
     assert_eq!(app.ui.status, "quit");
+}
+
+/// File › Open picks several files and opens every readable one in its own tab; a missing or
+/// unreadable file in the selection is reported without stopping the rest.
+#[test]
+fn file_open_opens_multiple_picked_files() {
+    let mut app = app();
+    let picker = scripted(&mut app);
+    app.services.read = Some(Box::new(|path: &str| if path.ends_with("missing.svg") { Err("no such file".into()) } else { Ok(SVG.to_vec()) }));
+
+    asks(&mut app, "file.open");
+    assert_eq!(picker.requests().iter().map(|r| r.kind).collect::<Vec<_>>(), [PickKind::OpenMany]);
+    picker.answer(&["/art/a.svg", "/art/missing.svg", "/art/b.svg", "/art/c.svg"]);
+    settle(&mut app);
+
+    let paths: Vec<Option<&str>> = app.session.documents().iter().map(|d| d.path.as_deref()).collect();
+    assert_eq!(paths, [Some("/art/a.svg"), Some("/art/b.svg"), Some("/art/c.svg")]);
+    assert_eq!(app.session.active().and_then(|d| d.path.as_deref()), Some("/art/c.svg"));
+    assert_eq!(app.ui.recent_files, ["/art/c.svg", "/art/b.svg", "/art/a.svg"]);
+    assert!(!open_dialogs(&app).is_empty(), "the failed file is reported in a dialog");
 }
 
 /// File › Open acts on no document: its answer opens the file even when the document active at

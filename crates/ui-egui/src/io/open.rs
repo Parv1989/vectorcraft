@@ -223,7 +223,16 @@ pub(crate) fn opened_after_notice(notice: &str, n: usize, first: &str) -> String
 
 /// An open picker for `purpose` that starts in `folder` and offers `filters`.
 fn open_request<'a>(purpose: &str, folder: Option<String>, filters: impl IntoIterator<Item = (&'a str, &'a [&'a str])>) -> PickRequest {
-    let request = filters.into_iter().fold(PickRequest::open(purpose), |request, (name, exts)| request.filter(name, exts));
+    open_request_kind(PickRequest::open(purpose), folder, filters)
+}
+
+/// An open picker for one or more files for `purpose` that starts in `folder` and offers `filters`.
+fn open_many_request<'a>(purpose: &str, folder: Option<String>, filters: impl IntoIterator<Item = (&'a str, &'a [&'a str])>) -> PickRequest {
+    open_request_kind(PickRequest::open_many(purpose), folder, filters)
+}
+
+fn open_request_kind<'a>(base: PickRequest, folder: Option<String>, filters: impl IntoIterator<Item = (&'a str, &'a [&'a str])>) -> PickRequest {
+    let request = filters.into_iter().fold(base, |request, (name, exts)| request.filter(name, exts));
     match folder {
         Some(folder) => request.directory(folder),
         None => request,
@@ -239,12 +248,40 @@ fn ask_open(
     owner: Owner,
     then: impl FnOnce(&mut VectorcraftApp, String) -> Result<Value, String> + 'static,
 ) -> Result<Value, String> {
+    let mut then = Some(then);
+    ask_open_many(app, request, owner, move |app, path| match then.take() {
+        Some(f) => f(app, path),
+        None => Ok(Value::Null),
+    })
+}
+
+/// Asks for one or more files to open with `request`; `then` runs for each picked path. The web
+/// answers with the files' bytes, which open as File › Open opens them (the extension decides). A
+/// cancelled picker runs nothing. While it is open the reply is `{pending: "fileDialog"}`.
+fn ask_open_many(
+    app: &mut VectorcraftApp,
+    request: PickRequest,
+    owner: Owner,
+    mut then: impl FnMut(&mut VectorcraftApp, String) -> Result<Value, String> + 'static,
+) -> Result<Value, String> {
     Ok(file_asks::ask(app, request, owner, move |app, picked| match picked {
         Picked::Contents(files) => {
+            if files.is_empty() {
+                return Err("cancelled".into());
+            }
             for (name, bytes) in &files {
                 if let Err(e) = open_bytes(app, name, bytes, None) {
                     report_open_error(app, name, &e);
                 }
+            }
+            Ok(Value::Null)
+        }
+        Picked::Paths(paths) => {
+            if paths.is_empty() {
+                return Err("cancelled".into());
+            }
+            for path in paths {
+                let _ = then(app, path.to_string_lossy().into_owned());
             }
             Ok(Value::Null)
         }
@@ -404,8 +441,8 @@ fn open_dialog_folder(app: &VectorcraftApp) -> Option<String> {
 pub fn open_dialog(app: &mut VectorcraftApp) -> Result<Value, String> {
     // The picker lists the extensions of the importer plug-ins the launch is still loading too.
     app.session.finish_plugin_loads();
-    let request = open_request("document", open_dialog_folder(app), fileio::open_filters());
-    ask_open(app, request, Owner::Free, |app, path| open_reporting(app, &path))
+    let request = open_many_request("document", open_dialog_folder(app), fileio::open_filters());
+    ask_open_many(app, request, Owner::Free, |app, path| open_reporting(app, &path))
 }
 
 /// File › Open With: opens the file `p` names (`path`), else one picked among the files with the
@@ -436,9 +473,9 @@ pub(crate) fn open_with_on(app: &mut VectorcraftApp, p: &Value, background: bool
     }
     // The importer's format: its name and extensions, made once for each installation.
     let format = fileio::format(&vectorcraft_plugins::export::format_id(plugin.id())).filter(|f| f.read);
-    let request = open_request("importer", open_dialog_folder(app), format.map(|f| (f.label, f.extensions)));
+    let request = open_many_request("importer", open_dialog_folder(app), format.map(|f| (f.label, f.extensions)));
     let p = p.clone();
-    ask_open(app, request, Owner::Free, move |app, path| import_from(app, &p, &path, background))
+    ask_open_many(app, request, Owner::Free, move |app, path| import_from(app, &p, &path, background))
 }
 
 /// [`open_with_on`] for the file at `path`.
