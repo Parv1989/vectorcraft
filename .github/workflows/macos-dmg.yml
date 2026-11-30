@@ -38,20 +38,23 @@ jobs:
         shell: bash
         run: |
           case "${{ inputs.arch }}" in
-            universal) echo "rust_targets=aarch64-apple-darwin x86_64-apple-darwin" >> "$GITHUB_OUTPUT" ;;
+            universal) echo "rust_targets=aarch64-apple-darwin,x86_64-apple-darwin" >> "$GITHUB_OUTPUT" ;;
             aarch64)   echo "rust_targets=aarch64-apple-darwin" >> "$GITHUB_OUTPUT" ;;
             x86_64)    echo "rust_targets=x86_64-apple-darwin" >> "$GITHUB_OUTPUT" ;;
           esac
 
       - name: Read workspace Rust channel
-        id: rust-channel
+        id: rust
         uses: storytold/craft-common-actions/actions/rust-channel@main
+        with:
+          targets: ${{ steps.targets.outputs.rust_targets }}
 
       - name: Install Rust toolchain
-        uses: step-security/dtolnay-rust-toolchain@8dd607977d06adf4ed49b190381e74c17a9dd25f # master
+        uses: step-security/dtolnay-rust-toolchain@8dd607977d06adf4ed49b190381e74c17a9dd25f # v1.0.0
         with:
-          toolchain: ${{ steps.rust-channel.outputs.channel }}
-          targets: ${{ steps.targets.outputs.rust_targets }}
+          toolchain: ${{ steps.rust.outputs.toolchain }}
+          targets: ${{ steps.rust.outputs.targets }}
+          components: ${{ steps.rust.outputs.components }}
 
       - name: Build unsigned macOS DMG
         env:
