@@ -62,11 +62,6 @@ jobs:
           targets: ${{ steps.rust.outputs.targets }}
           components: ${{ steps.rust.outputs.components }}
 
-      - name: Rust cache
-        uses: Swatinem/rust-cache@82a92a6e8fbeee08c6c4da220161867c51c31be4 # v2.7.5
-        with:
-          key: ${{ inputs.arch }}
-
       - name: Build unsigned macOS DMG
         env:
           CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
