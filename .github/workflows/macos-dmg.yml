@@ -23,7 +23,13 @@ concurrency:
 jobs:
   build-dmg:
     runs-on: macos-15
-    timeout-minutes: 90
+    timeout-minutes: 180
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+      RUST_BACKTRACE: 1
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_PROFILE_RELEASE_LTO: "false"
     steps:
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
@@ -55,6 +61,11 @@ jobs:
           toolchain: ${{ steps.rust.outputs.toolchain }}
           targets: ${{ steps.rust.outputs.targets }}
           components: ${{ steps.rust.outputs.components }}
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@82a92a6e8fbeee08c6c4da220161867c51c31be4 # v2.7.5
+        with:
+          key: ${{ inputs.arch }}
 
       - name: Build unsigned macOS DMG
         env:
