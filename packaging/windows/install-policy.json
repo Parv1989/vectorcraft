@@ -6,6 +6,7 @@
     "vectorcraft.wxs"
   ],
   "icon": "assets/app-icon/vectorcraft.ico",
+  "thumbnailProviderPublicKeyToken": "7d4afbd9fcdf352a",
   "localization": [
     "vectorcraft.en-us.wxl"
   ],
@@ -14,6 +15,8 @@
     "Util"
   ],
   "payloads": [
+    "VectorCraft.ThumbnailProvider.dll",
+    "register-thumbnails.ps1",
     "vectorcraft-cli.exe",
     "vectorcraft.exe"
   ],
@@ -35,6 +38,102 @@
       "Software\\VectorCraft",
       "DesktopShortcut",
       "#1"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\CLSID\\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}",
+      "",
+      "VectorCraft.ThumbnailProvider.ThumbnailProvider"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\CLSID\\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\\InprocServer32",
+      "",
+      "mscoree.dll"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\CLSID\\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\\InprocServer32",
+      "ThreadingModel",
+      "Both"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\CLSID\\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\\InprocServer32",
+      "Class",
+      "VectorCraft.ThumbnailProvider.ThumbnailProvider"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\CLSID\\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\\InprocServer32",
+      "Assembly",
+      "VectorCraft.ThumbnailProvider, Version=1.0.0.0, Culture=neutral, PublicKeyToken=7d4afbd9fcdf352a"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\CLSID\\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\\InprocServer32",
+      "RuntimeVersion",
+      "v4.0.30319"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\CLSID\\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\\InprocServer32",
+      "CodeBase",
+      "file:///[INSTALLFOLDER]VectorCraft.ThumbnailProvider.dll"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\CLSID\\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\\InprocServer32\\1.0.0.0",
+      "Class",
+      "VectorCraft.ThumbnailProvider.ThumbnailProvider"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\CLSID\\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\\InprocServer32\\1.0.0.0",
+      "Assembly",
+      "VectorCraft.ThumbnailProvider, Version=1.0.0.0, Culture=neutral, PublicKeyToken=7d4afbd9fcdf352a"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\CLSID\\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\\InprocServer32\\1.0.0.0",
+      "RuntimeVersion",
+      "v4.0.30319"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\CLSID\\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\\InprocServer32\\1.0.0.0",
+      "CodeBase",
+      "file:///[INSTALLFOLDER]VectorCraft.ThumbnailProvider.dll"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\CLSID\\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\\ProgId",
+      "",
+      "VectorCraft.ThumbnailProvider.ThumbnailProvider"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\CLSID\\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\\Implemented Categories\\{62C8FE65-4EBB-45E7-B440-6E39B2CDBF29}",
+      "",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\VectorCraft.ThumbnailProvider.ThumbnailProvider",
+      "",
+      "VectorCraft.ThumbnailProvider.ThumbnailProvider"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\VectorCraft.ThumbnailProvider.ThumbnailProvider\\CLSID",
+      "",
+      "{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.vectorcraft\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}",
+      "",
+      "{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}"
     ]
   ],
   "mode": "dualScope"

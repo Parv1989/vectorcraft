@@ -81,6 +81,17 @@ if (-not $SkipBuild) {
 
 $Bin = Join-Path $TargetDir "$Target\release"
 
+# Build the strongly named .NET Framework COM server used by Windows File Explorer thumbnails.
+$ThumbnailBuild = Join-Path $PSScriptRoot 'thumbnail-provider\build.ps1'
+Invoke-Native 'build Windows thumbnail provider' { & $ThumbnailBuild }
+$ThumbnailDll = Join-Path $PSScriptRoot 'thumbnail-provider\bin\Release\net48\VectorCraft.ThumbnailProvider.dll'
+if (-not (Test-Path $ThumbnailDll)) { throw 'Windows thumbnail provider build did not produce its DLL.' }
+$ThumbnailPublicKeyToken = [BitConverter]::ToString([Reflection.AssemblyName]::GetAssemblyName($ThumbnailDll).GetPublicKeyToken()).Replace('-', '').ToLowerInvariant()
+$InstallPolicy = Get-Content -Raw (Join-Path $PSScriptRoot 'install-policy.json') | ConvertFrom-Json
+if ($ThumbnailPublicKeyToken -ne $InstallPolicy.thumbnailProviderPublicKeyToken) {
+  throw 'The thumbnail provider strong-name token changed; update install-policy.json and its installer contract.'
+}
+
 # A nightly executable can never be packaged as the stable app: its identity, its updates and its
 # data folder are the nightly ones, and the MSI would install it over the stable installation.
 $productName = (Get-Item -LiteralPath (Join-Path $Bin 'vectorcraft.exe')).VersionInfo.ProductName
@@ -113,8 +124,10 @@ $Stage = Join-Path $TargetDir "windows-package\$Arch"
 Remove-Item -Recurse -Force $Stage -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $Stage | Out-Null
 Copy-Item (Join-Path $Bin 'vectorcraft.exe'), (Join-Path $Bin 'vectorcraft-cli.exe') $Stage
+Copy-Item $ThumbnailDll (Join-Path $Stage 'VectorCraft.ThumbnailProvider.dll')
+Copy-Item (Join-Path $PSScriptRoot 'thumbnail-provider\register-thumbnails.ps1') $Stage
 
-& (Join-Path $PSScriptRoot 'sign.ps1') (Join-Path $Stage 'vectorcraft.exe') (Join-Path $Stage 'vectorcraft-cli.exe')
+& (Join-Path $PSScriptRoot 'sign.ps1') (Join-Path $Stage 'vectorcraft.exe') (Join-Path $Stage 'vectorcraft-cli.exe') (Join-Path $Stage 'VectorCraft.ThumbnailProvider.dll')
 
 # Documentation and dependency licences shared by the MSI and portable ZIP.
 $Docs = Join-Path $Stage 'docs'
@@ -123,6 +136,7 @@ foreach ($f in 'README.md', 'LICENSE', 'LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE'
   $p = Join-Path $Root $f
   if (Test-Path $p) { Copy-Item $p $Docs }
 }
+Copy-Item (Join-Path $PSScriptRoot 'thumbnail-provider\README.md') (Join-Path $Docs 'Windows-thumbnails.md')
 # Built with craft-fonts (CRAFT_FONTS_DIR, release builds): the embedded fonts' licences.
 if ($env:CRAFT_FONTS_DIR) {
   foreach ($ofl in Get-ChildItem -Path (Join-Path $env:CRAFT_FONTS_DIR 'fonts\*\OFL.txt') -ErrorAction SilentlyContinue) {
@@ -178,6 +192,7 @@ Invoke-Native 'wix build' {
     -culture en-US -loc (Join-Path $PSScriptRoot 'vectorcraft.en-us.wxl') `
     -d "Version=$MsiVersion" -d "DisplayVersion=$Version" -d "BinDir=$Stage" -d "IconPath=$(Join-Path $Root 'assets\app-icon\vectorcraft.ico')" `
     -d "DocsDir=$Docs" -d "BannerBmp=$Banner" -d "DialogBmp=$Dialog" `
+    -d "ThumbnailProviderPublicKeyToken=$ThumbnailPublicKeyToken" `
     -o $Msi
 }
 # Check the compiled scope, path and registration contract before signing.
@@ -191,6 +206,7 @@ $Portable = Join-Path $TargetDir "windows-package\vectorcraft-$Version-windows-$
 Remove-Item -Recurse -Force $Portable -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $Portable | Out-Null
 Copy-Item (Join-Path $Stage '*.exe') $Portable
+Copy-Item (Join-Path $Stage 'VectorCraft.ThumbnailProvider.dll'), (Join-Path $Stage 'register-thumbnails.ps1') $Portable
 Copy-Item -Recurse (Join-Path $Docs '*') $Portable
 # portable.txt beside vectorcraft.exe switches on portable mode: settings, libraries, recovery
 # files and logs go to VectorCraftData\ next to the exe instead of %APPDATA% (#1366; see profile.rs).

@@ -27,6 +27,7 @@
     <Feature Id="Main" Title="VectorCraft" Level="1">
       <ComponentGroupRef Id="VectorcraftFiles" />
       <ComponentGroupRef Id="PdfDocumentation" />
+      <ComponentRef Id="VectorcraftThumbnailProvider" />
       <ComponentRef Id="DesktopShortcut" />
     </Feature>
 
@@ -99,6 +100,29 @@
         <File Id="VectorcraftCliExe" Source="$(var.BinDir)\vectorcraft-cli.exe" KeyPath="yes" />
       </Component>
     </ComponentGroup>
+
+    <!-- COM thumbnail handler: registry follows the MSI's selected per-user/per-machine context.
+         CodeBase points at the assembly installed beside vectorcraft-cli.exe. -->
+    <Component Id="VectorcraftThumbnailProvider" Directory="INSTALLFOLDER" Guid="BDA4B5C6-6C4A-4E5D-A5B8-9B52D6A18C41">
+      <File Id="VectorcraftThumbnailProviderDll" Source="$(var.BinDir)\VectorCraft.ThumbnailProvider.dll" KeyPath="yes" />
+      <File Id="VectorcraftThumbnailRegistrationScript" Source="$(var.BinDir)\register-thumbnails.ps1" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\CLSID\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}" Value="VectorCraft.ThumbnailProvider.ThumbnailProvider" Type="string" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\CLSID\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\InprocServer32" Value="mscoree.dll" Type="string" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\CLSID\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\InprocServer32" Name="ThreadingModel" Value="Both" Type="string" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\CLSID\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\InprocServer32" Name="Class" Value="VectorCraft.ThumbnailProvider.ThumbnailProvider" Type="string" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\CLSID\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\InprocServer32" Name="Assembly" Value="VectorCraft.ThumbnailProvider, Version=1.0.0.0, Culture=neutral, PublicKeyToken=$(var.ThumbnailProviderPublicKeyToken)" Type="string" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\CLSID\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\InprocServer32" Name="RuntimeVersion" Value="v4.0.30319" Type="string" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\CLSID\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\InprocServer32" Name="CodeBase" Value="file:///[INSTALLFOLDER]VectorCraft.ThumbnailProvider.dll" Type="string" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\CLSID\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\InprocServer32\1.0.0.0" Name="Class" Value="VectorCraft.ThumbnailProvider.ThumbnailProvider" Type="string" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\CLSID\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\InprocServer32\1.0.0.0" Name="Assembly" Value="VectorCraft.ThumbnailProvider, Version=1.0.0.0, Culture=neutral, PublicKeyToken=$(var.ThumbnailProviderPublicKeyToken)" Type="string" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\CLSID\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\InprocServer32\1.0.0.0" Name="RuntimeVersion" Value="v4.0.30319" Type="string" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\CLSID\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\InprocServer32\1.0.0.0" Name="CodeBase" Value="file:///[INSTALLFOLDER]VectorCraft.ThumbnailProvider.dll" Type="string" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\CLSID\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\ProgId" Value="VectorCraft.ThumbnailProvider.ThumbnailProvider" Type="string" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\CLSID\{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}\Implemented Categories\{62C8FE65-4EBB-45E7-B440-6E39B2CDBF29}" Value="" Type="string" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\VectorCraft.ThumbnailProvider.ThumbnailProvider" Value="VectorCraft.ThumbnailProvider.ThumbnailProvider" Type="string" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\VectorCraft.ThumbnailProvider.ThumbnailProvider\CLSID" Value="{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}" Type="string" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\.vectorcraft\ShellEx\{E357FCCD-A995-4576-B01F-234630154E96}" Value="{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}" Type="string" />
+    </Component>
 
     <!-- Installed only with INSTALLDESKTOPSHORTCUT set (the Shortcuts page's box); removed with the
          app. A per-machine install puts it on the common desktop. `wix msi validate` reports ICE38,
