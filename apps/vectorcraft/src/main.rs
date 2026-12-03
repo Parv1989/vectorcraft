@@ -838,8 +838,8 @@ fn main() -> std::process::ExitCode {
                 app.adopt_context(&cc.egui_ctx);
                 // A nightly is updated by the Launcher: it never checks for a stable release, which
                 // would install this program's own updater over the nightly build.
-                app.set_startup_update_check(!nightly);
                 load_prefs(&mut app, &settings);
+                app.set_startup_update_check(!nightly && app.ui.auto_update_check);
                 safe_mode::after_start(&mut app, stopped);
                 // Loads started later (a preference change, the end of Safe Mode) are waited for,
                 // after the launch's own.

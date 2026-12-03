@@ -836,6 +836,11 @@ fn run_ui_part7(app: &mut VectorcraftApp, id: &str, p: &Value) -> Option<Result<
             Ok(Value::Null)
         }
         "help.checkForUpdates" => crate::updates_ui::check(app),
+        "help.autoUpdateCheck" => {
+            app.ui.auto_update_check = !app.ui.auto_update_check;
+            app.set_startup_update_check(app.ui.auto_update_check);
+            Ok(json!(app.ui.auto_update_check))
+        }
         "help.safeMode" => crate::dialogs::safe_mode::open(app),
         "help.copyTroubleshootingInfo" => crate::troubleshooting::copy(app),
         "help.commandPalette" => {

@@ -310,10 +310,10 @@ fn a_line_shows_and_takes_its_line_properties() {
     // 100 pt long, going down the page to the right: 53.13° clockwise, 306.87° counterclockwise.
     let id = app.run("shape.line", json!({"x1": 50, "y1": 50, "x2": 110, "y2": 130})).unwrap()["id"].as_u64().unwrap();
     let mut p = panel(app);
-    assert_eq!(p.value("Line Length"), Some(pt(100.0)));
+    assert_eq!(p.value("Height"), Some(pt(100.0)));
     assert!((degrees(&p, "Line Angle").unwrap() - 306.87).abs() < 0.05);
     let n = undo(&p.app());
-    p.type_into("Line Length", "50");
+    p.type_into("Height", "50");
     let (a, b) = ends(&p.app());
     assert!(near(a, 50.0, 50.0) && near(b, 80.0, 90.0), "{a:?} {b:?}");
     assert_eq!(undo(&p.app()), n + 1, "one undo step per edit");
@@ -329,13 +329,36 @@ fn a_line_shows_and_takes_its_line_properties() {
     let rect = p.app().run("shape.rectangle", json!({"x": 200, "y": 200, "width": 20, "height": 20})).unwrap()["id"].as_u64().unwrap();
     p.app().run("select.set", json!({"ids": [id, rect]})).unwrap();
     p.frame();
-    assert!(!p.shows("Line Length"));
+    assert!(!p.shows("Line Angle"));
     p.app().run("select.set", json!({"ids": [id]})).unwrap();
     p.frame();
-    assert!(p.shows("Line Length"));
+    assert!(p.shows("Line Angle"));
+    assert!(p.shows("Height"), "Height is the line length field");
     p.app().run("object.expandShape", json!({})).unwrap();
     p.frame();
-    assert!(!p.shows("Line Length"));
+    assert!(!p.shows("Line Angle"));
+}
+
+/// Height is the line's end-to-end length for horizontal and vertical lines too, not its bounding-box height.
+#[test]
+fn line_height_controls_horizontal_and_vertical_line_length() {
+    for (name, x2, y2, expected_x, expected_y) in [("horizontal", 150.0, 50.0, 100.0, 50.0), ("vertical", 50.0, 150.0, 50.0, 100.0)] {
+        let mut app = new_app();
+        app.run("shape.line", json!({"x1": 50, "y1": 50, "x2": x2, "y2": y2})).unwrap();
+        let mut p = panel(app);
+        assert_eq!(p.value("Height"), Some(pt(100.0)), "{name}: Height shows line length");
+        p.type_into("Height", "50");
+        let app = p.app();
+        let (a, b) = match &first_selected(&app).unwrap().kind {
+            NodeKind::Path { live: Some(l), .. } => match **l {
+                LiveShape::Line { a, b } => (a, b),
+                ref k => panic!("{k:?}"),
+            },
+            k => panic!("{k:?}"),
+        };
+        assert!((a.x - 50.0).abs() < 1e-6 && (a.y - 50.0).abs() < 1e-6, "{name}: first endpoint stays fixed");
+        assert!((b.x - expected_x).abs() < 1e-6 && (b.y - expected_y).abs() < 1e-6, "{name}: {b:?}");
+    }
 }
 
 #[test]

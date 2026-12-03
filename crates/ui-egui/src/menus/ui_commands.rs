@@ -1030,6 +1030,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ),
     ("help.about", "About VectorCraft", "", "{}"),
     ("help.checkForUpdates", "Check for Updates…", "", "{}"),
+    ("help.autoUpdateCheck", "Automatically Check for Updates", "", "{} toggle automatic update checks at startup; saved in preferences"),
     ("help.commandPalette", "Search Commands…", "Cmd+Shift+/", "{}"),
     (
         "help.clearRecentCommands",

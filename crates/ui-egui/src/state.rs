@@ -484,6 +484,8 @@ pub struct UiState {
     #[serde(rename = "language", skip_serializing)]
     pub legacy_language: Option<String>,
     pub brightness: Brightness,
+    /// Whether stable VectorCraft checks for updates automatically at startup.
+    pub auto_update_check: bool,
     /// The panel arrangement: docks, floating windows, closed panels and where each goes back. One
     /// `Arc` the dock area keeps across frames; writers change it through `Arc::make_mut`.
     #[serde(rename = "dock")]
@@ -1422,6 +1424,7 @@ impl Default for UiState {
         Self {
             legacy_language: None,
             brightness: Brightness::MediumDark,
+            auto_update_check: true,
             dock_workspace: std::sync::Arc::new(crate::panel_docking::default_workspace(&[])),
             tools_last_used: Default::default(),
             strips_hidden_with: Default::default(),

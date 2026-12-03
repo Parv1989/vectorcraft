@@ -829,6 +829,7 @@ fn built_in_tree(english_names: bool, listed: &Listed) -> Vec<(&'static str, Vec
                 c("Copy Troubleshooting Info", "help.copyTroubleshootingInfo"),
                 Sep,
                 c("Check for Updates…", "help.checkForUpdates"),
+                c("Automatically Check for Updates", "help.autoUpdateCheck"),
                 c("About VectorCraft", "help.about").role(ItemRole::About).platforms(not_mac()),
             ],
         ),

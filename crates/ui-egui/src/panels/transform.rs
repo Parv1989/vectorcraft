@@ -348,6 +348,42 @@ fn pick_reference(app: &mut VectorcraftApp, row: &TransformRow) {
     }
 }
 
+/// Whether every selected object is a live line.
+fn only_live_lines_selected(app: &VectorcraftApp) -> bool {
+    let Some(st) = app.session.active() else { return false };
+    !st.selection.objects.is_empty()
+        && st.selection.objects.iter().all(|id| {
+            st.doc.node(*id).is_some_and(|n| matches!(&n.kind, NodeKind::Path { live: Some(l), .. } if matches!(**l, LiveShape::Line { .. })))
+        })
+}
+
+/// A non-degenerate Transform box for a live line: its Height axis follows the line, so H measures
+/// the end-to-end length even when the line is horizontal, vertical or diagonal. Width stays near zero.
+fn live_line_transform_box(app: &VectorcraftApp, bx: &OrientedBox) -> Option<(BoxState, Rect)> {
+    let st = app.session.active()?;
+    let id = *st.selection.objects.first()?;
+    let NodeKind::Path { live: Some(live), .. } = &st.doc.node(id)?.kind else { return None };
+    let LiveShape::Line { a, b } = **live else { return None };
+    let direction = b - a;
+    let length = direction.hypot();
+    if !length.is_finite() || length <= 1e-9 {
+        return None;
+    }
+
+    // BoxState needs two non-zero axes to calculate its scale factors. Use a very thin width axis
+    // and the line's actual direction/length as its Height axis. The pivot remains the real panel reference.
+    const THIN_WIDTH: f64 = 1e-4;
+    let width_axis = Vec2::new(direction.y / length * THIN_WIDTH, -direction.x / length * THIN_WIDTH);
+    let pivot = panel_reference(app, bx).point;
+    let half_width = width_axis * 0.5;
+    let half_height = direction * 0.5;
+    let state = BoxState::new(
+        [pivot - half_width - half_height, pivot + half_width - half_height, pivot + half_width + half_height, pivot - half_width + half_height],
+        pivot,
+    );
+    Some((state, Rect::new(0.0, 0.0, THIN_WIDTH, length)))
+}
+
 /// Applies what the fields reported along `path`, one undo step per gesture: `run` gets each edit with the field it came
 /// from, how it was made and its phase. A changed link is saved first.
 fn apply_fields(
@@ -378,6 +414,11 @@ fn set_object_bounds(app: &mut VectorcraftApp, source: TransformSource, row: &Tr
     let reference = panel_reference(app, &bx);
     let (w, h) = sides(row);
     let p = row.state.pivot;
+    // For a selected live line, H is its editable end-to-end length.
+    if matches!(source, TransformSource::Field(TransformField::H)) && only_live_lines_selected(app) {
+        live_transform(app, "object.setLiveShape", json!({ "lineLength": h }), live);
+        return;
+    }
     let (key, value, sized) = match source {
         TransformSource::Reference => return pick_reference(app, row),
         // `object.setBounds`'s x and y put the reference (the registration point) at the typed place.
@@ -398,8 +439,9 @@ fn set_object_bounds(app: &mut VectorcraftApp, source: TransformSource, row: &Tr
 /// reference point on the page. With nothing selected they are blank and disabled. `groups` picks the cells shown.
 pub(crate) fn object_fields(app: &mut VectorcraftApp, ui: &mut Ui, groups: TransformGroups) {
     let bx = app.selection_box();
-    let state = bx.as_ref().map(|b| box_state(app, b));
-    let start = bx.map_or(Rect::ZERO, |b| b.rect);
+    let line_box = bx.as_ref().and_then(|b| only_live_lines_selected(app).then(|| live_line_transform_box(app, b)).flatten());
+    let state = line_box.as_ref().map(|(state, _)| *state).or_else(|| bx.as_ref().map(|b| box_state(app, b)));
+    let start = line_box.map(|(_, start)| start).or_else(|| bx.map(|b| b.rect)).unwrap_or(Rect::ZERO);
     let out = fields(app, state, start, groups, false).show(ui);
     apply_fields(app, &out, EditPath::Preview, set_object_bounds);
 }
@@ -408,8 +450,9 @@ pub(crate) fn object_fields(app: &mut VectorcraftApp, ui: &mut Ui, groups: Trans
 /// the modifiers of the Enter that applied a value.
 pub(crate) fn object_bar_fields(app: &mut VectorcraftApp, ui: &mut Ui) -> Option<TransformFieldsOutput> {
     let bx = app.selection_box()?;
-    let state = box_state(app, &bx);
-    let out = fields(app, Some(state), bx.rect, panel_groups(), true).caption_press(LabelPress::Link).show(ui);
+    let line_box = only_live_lines_selected(app).then(|| live_line_transform_box(app, &bx)).flatten();
+    let (state, start) = line_box.unwrap_or_else(|| (box_state(app, &bx), bx.rect));
+    let out = fields(app, Some(state), start, panel_groups(), true).caption_press(LabelPress::Link).show(ui);
     apply_fields(app, &out, EditPath::Preview, set_object_bounds);
     // A click on a caption opens the Transform popover as the Transform link does, or closes it.
     if out.link.is_some() {
