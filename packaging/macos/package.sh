@@ -28,9 +28,9 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 case "$ARCH" in
-  universal) TARGETS=(aarch64-apple-darwin x86_64-apple-darwin) ;;
-  aarch64) TARGETS=(aarch64-apple-darwin) ;;
-  x86_64) TARGETS=(x86_64-apple-darwin) ;;
+  universal) TARGETS=(aarch64-apple-darwin x86_64-apple-darwin); SWIFT_ARCHS=(arm64 x86_64) ;;
+  aarch64) TARGETS=(aarch64-apple-darwin); SWIFT_ARCHS=(arm64) ;;
+  x86_64) TARGETS=(x86_64-apple-darwin); SWIFT_ARCHS=(x86_64) ;;
   *) echo "unknown --arch $ARCH" >&2; exit 2 ;;
 esac
 
@@ -118,6 +118,29 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 # Executable and icon carry the display name (CFBundleExecutable / CFBundleIconFile).
 cp "$WORK/bin/vectorcraft" "$APP/Contents/MacOS/VectorCraft"
 cp "$ROOT/assets/app-icon/vectorcraft.icns" "$APP/Contents/Resources/VectorCraft.icns"
+
+# Bundle the headless renderer used by the Quick Look thumbnail extension.
+mkdir -p "$APP/Contents/Helpers" "$APP/Contents/PlugIns/VectorCraftQuickLook.appex/Contents/MacOS"
+cp "$WORK/bin/vectorcraft-cli" "$APP/Contents/Helpers/vectorcraft-cli"
+chmod 755 "$APP/Contents/Helpers/vectorcraft-cli"
+
+# Compile the native Quick Look extension for the package architectures.
+QUICKLOOK_BUILD="$WORK/quicklook"
+mkdir -p "$QUICKLOOK_BUILD"
+for swift_arch in "${SWIFT_ARCHS[@]}"; do
+  swiftc -target "${swift_arch}-apple-macosx11.0" -module-name VectorCraftQuickLook -O \
+    -framework AppKit -framework QuickLook -framework QuickLookThumbnailing \
+    -o "$QUICKLOOK_BUILD/VectorCraftQuickLook-$swift_arch" "$HERE/QuickLook/ThumbnailProvider.swift"
+done
+QUICKLOOK_BINARIES=()
+for swift_arch in "${SWIFT_ARCHS[@]}"; do
+  QUICKLOOK_BINARIES+=("$QUICKLOOK_BUILD/VectorCraftQuickLook-$swift_arch")
+done
+lipo -create -output "$APP/Contents/PlugIns/VectorCraftQuickLook.appex/Contents/MacOS/VectorCraftQuickLook" \
+  "${QUICKLOOK_BINARIES[@]}"
+cp "$HERE/QuickLook/Info.plist" "$APP/Contents/PlugIns/VectorCraftQuickLook.appex/Contents/Info.plist"
+plutil -lint "$APP/Contents/PlugIns/VectorCraftQuickLook.appex/Contents/Info.plist"
+chmod 755 "$APP/Contents/PlugIns/VectorCraftQuickLook.appex/Contents/MacOS/VectorCraftQuickLook"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@SHORT_VERSION@/$SHORT_VERSION/g" \
   -e "s/@BUILD_SHA@/${VECTORCRAFT_BUILD_SHA:-unknown}/g" \
   "$HERE/Info.plist.in" >"$APP/Contents/Info.plist"
@@ -126,9 +149,12 @@ printf 'APPL????' >"$APP/Contents/PkgInfo"
 # The licences of the craft-fonts fonts embedded in the binary (release builds).
 copy_docs "$APP/Contents/Resources"
 
-# Sign inside-out: nested code first, then the bundle itself (no --deep on the final signature).
-# Today the only nested code is the main executable; frameworks/helpers would be signed here too.
+# Sign inside-out: main app binary, helper, extension executable, extension bundle, then app.
+# Keep every nested executable signed before signing the containing app bundle.
 sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP/Contents/MacOS/VectorCraft"
+sign --options runtime "$APP/Contents/Helpers/vectorcraft-cli"
+sign --options runtime "$APP/Contents/PlugIns/VectorCraftQuickLook.appex/Contents/MacOS/VectorCraftQuickLook"
+sign --options runtime "$APP/Contents/PlugIns/VectorCraftQuickLook.appex"
 sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP"
 codesign --verify --strict --deep --verbose=2 "$APP"
 
