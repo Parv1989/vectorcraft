@@ -53,7 +53,7 @@ fn outline_has_a_white_canvas_line_edges_and_no_paper() {
     let st = app.session.active().unwrap();
     assert_eq!(pasteboard_color(&app, st, true), PasteboardColor::Custom(DataColor::new(Color32::WHITE)));
     assert_eq!(border(true), PageBorder::Line);
-    assert!(frames_of(&app, true).iter().all(|f| f.fill.is_none()));
+    assert!(frames_of(&app, true).iter().all(|f| f.fill == Some(DataColor::new(Color32::WHITE))));
     assert_eq!(pasteboard_color(&app, st, false), PasteboardColor::Default);
     assert_eq!(border(false), PageBorder::DropShadow);
     assert!(frames_of(&app, false).iter().all(|f| f.fill.is_some()));
