@@ -339,7 +339,42 @@ fn a_line_shows_and_takes_its_line_properties() {
     assert!(!p.shows("Line Angle"));
 }
 
-/// Height is the line's end-to-end length for horizontal and vertical lines too, not its bounding-box height.
+/// Live lines use Illustrator-style page-aligned dimensions: W is the horizontal projection and H the vertical one.
+#[test]
+fn line_transform_fields_show_horizontal_vertical_and_diagonal_dimensions() {
+    for (name, x2, y2, expected_w, expected_h) in
+        [("horizontal", 150.0, 50.0, 100.0, 0.0), ("vertical", 50.0, 150.0, 0.0, 100.0), ("diagonal", 150.0, 150.0, 100.0, 100.0)]
+    {
+        let mut p = panel(new_app());
+        p.app().run("shape.line", json!({"x1": 50, "y1": 50, "x2": x2, "y2": y2})).unwrap();
+        p.frame();
+        let w: f64 = p.value("Width").unwrap().trim_end_matches(" pt").parse().unwrap();
+        let h: f64 = p.value("Height").unwrap().trim_end_matches(" pt").parse().unwrap();
+        assert!((w - expected_w).abs() < 0.01, "{name}: width {w}");
+        assert!((h - expected_h).abs() < 0.01, "{name}: height {h}");
+    }
+}
+
+/// Width/Height edits scale the matching page-axis projection of a line.
+#[test]
+fn line_width_and_height_fields_resize_the_matching_axis() {
+    for (field, x2, y2, expected_x, expected_y) in [("Width", 150.0, 50.0, 100.0, 50.0), ("Height", 50.0, 150.0, 50.0, 100.0)] {
+        let mut p = panel(new_app());
+        p.app().run("shape.line", json!({"x1": 50, "y1": 50, "x2": x2, "y2": y2})).unwrap();
+        p.frame();
+        p.type_into(field, "50");
+        let app = p.app();
+        let (a, b) = match &first_selected(&app).unwrap().kind {
+            NodeKind::Path { live: Some(l), .. } => match **l {
+                LiveShape::Line { a, b } => (a, b),
+                ref k => panic!("{k:?}"),
+            },
+            k => panic!("{k:?}"),
+        };
+        assert!((a.x - 50.0).abs() < 1e-6 && (a.y - 50.0).abs() < 1e-6, "{field}: first endpoint stays fixed");
+        assert!((b.x - expected_x).abs() < 1e-6 && (b.y - expected_y).abs() < 1e-6, "{field}: {b:?}");
+    }
+}
 #[test]
 fn line_height_controls_horizontal_and_vertical_line_length() {
     for (name, x2, y2, expected_x, expected_y) in [("horizontal", 150.0, 50.0, 100.0, 50.0), ("vertical", 50.0, 150.0, 50.0, 100.0)] {

@@ -357,33 +357,28 @@ fn only_live_lines_selected(app: &VectorcraftApp) -> bool {
         })
 }
 
-/// A non-degenerate Transform box for a live line: its Height axis follows the line, so H measures
-/// the end-to-end length even when the line is horizontal, vertical or diagonal. Width stays near zero.
+/// The Transform box for a live line follows its page-aligned bounds, as in Illustrator:
+/// horizontal lines have W=length/H=0, vertical lines W=0/H=length, and diagonals show
+/// their horizontal and vertical projections. A tiny hidden axis keeps BoxState non-degenerate.
 fn live_line_transform_box(app: &VectorcraftApp, bx: &OrientedBox) -> Option<(BoxState, Rect)> {
     let st = app.session.active()?;
     let id = *st.selection.objects.first()?;
     let NodeKind::Path { live: Some(live), .. } = &st.doc.node(id)?.kind else { return None };
     let LiveShape::Line { a, b } = **live else { return None };
-    let direction = b - a;
-    let length = direction.hypot();
-    if !length.is_finite() || length <= 1e-9 {
+    let width = (b.x - a.x).abs();
+    let height = (b.y - a.y).abs();
+    if !width.is_finite() || !height.is_finite() || width.max(height) <= 1e-9 {
         return None;
     }
-
-    // BoxState needs two non-zero axes to calculate its scale factors. Use a very thin width axis
-    // and the line's actual direction/length as its Height axis. The pivot remains the real panel reference.
-    const THIN_WIDTH: f64 = 1e-4;
-    let width_axis = Vec2::new(direction.y / length * THIN_WIDTH, -direction.x / length * THIN_WIDTH);
+    const THIN_AXIS: f64 = 1e-4;
+    let w = width.max(THIN_AXIS);
+    let h = height.max(THIN_AXIS);
+    let center = Point::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
     let pivot = panel_reference(app, bx).point;
-    let half_width = width_axis * 0.5;
-    let half_height = direction * 0.5;
-    let state = BoxState::new(
-        [pivot - half_width - half_height, pivot + half_width - half_height, pivot + half_width + half_height, pivot - half_width + half_height],
-        pivot,
-    );
-    Some((state, Rect::new(0.0, 0.0, THIN_WIDTH, length)))
+    let half = Vec2::new(w * 0.5, h * 0.5);
+    let state = BoxState::new([center - half, center + Vec2::new(half.x, -half.y), center + half, center + Vec2::new(-half.x, half.y)], pivot);
+    Some((state, Rect::new(0.0, 0.0, w, h)))
 }
-
 /// Applies what the fields reported along `path`, one undo step per gesture: `run` gets each edit with the field it came
 /// from, how it was made and its phase. A changed link is saved first.
 fn apply_fields(
@@ -414,11 +409,6 @@ fn set_object_bounds(app: &mut VectorcraftApp, source: TransformSource, row: &Tr
     let reference = panel_reference(app, &bx);
     let (w, h) = sides(row);
     let p = row.state.pivot;
-    // For a selected live line, H is its editable end-to-end length.
-    if matches!(source, TransformSource::Field(TransformField::H)) && only_live_lines_selected(app) {
-        live_transform(app, "object.setLiveShape", json!({ "lineLength": h }), live);
-        return;
-    }
     let (key, value, sized) = match source {
         TransformSource::Reference => return pick_reference(app, row),
         // `object.setBounds`'s x and y put the reference (the registration point) at the typed place.

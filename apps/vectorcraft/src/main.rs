@@ -670,7 +670,11 @@ fn main() -> std::process::ExitCode {
     let titlebar_pref =
         if engine_pref("systemTitleBar").and_then(|v| v.as_bool()).unwrap_or(false) { TitleBarPref::System } else { TitleBarPref::Integrated };
     let decision = decide_for(Prefix::new("VECTORCRAFT"), shell_info.backend, titlebar_pref);
-    let custom_titlebar = matches!(decision.frame, craft::window::policy::Frame::Integrated(_));
+    // Windows' integrated borderless frame has been observed to lose active focus during
+    // client-area mouse drags (WM_NCACTIVATE/WM_KILLFOCUS), cancelling canvas gestures.
+    // Keep the native Windows non-client frame so mouse capture and focus remain stable.
+    let custom_titlebar = !cfg!(windows)
+        && matches!(decision.frame, craft::window::policy::Frame::Integrated(_));
     let options = native_options(custom_titlebar);
     #[cfg(target_os = "linux")]
     let options = {
