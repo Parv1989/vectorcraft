@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(inputs.arch == 'universal' && '[{"target":"aarch64-apple-darwin","os":"macos-15","arch":"aarch64"},{"target":"x86_64-apple-darwin","os":"macos-15-intel","arch":"x86_64"}]' || inputs.arch == 'aarch64' && '[{"target":"aarch64-apple-darwin","os":"macos-15","arch":"aarch64"}]' || '[{"target":"x86_64-apple-darwin","os":"macos-15-intel","arch":"x86_64"}]') }}
+      matrix: ${{ fromJSON(inputs.arch == 'universal' && '{"include":[{"target":"aarch64-apple-darwin","os":"macos-15","arch":"aarch64"},{"target":"x86_64-apple-darwin","os":"macos-15-intel","arch":"x86_64"}]}' || inputs.arch == 'aarch64' && '{"include":[{"target":"aarch64-apple-darwin","os":"macos-15","arch":"aarch64"}]}' || '{"include":[{"target":"x86_64-apple-darwin","os":"macos-15-intel","arch":"x86_64"}]}') }}
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: 0
@@ -57,7 +57,6 @@ jobs:
           targets: ${{ steps.rust.outputs.targets }}
           components: ${{ steps.rust.outputs.components }}
 
-      # Each architecture has its own cache and builds on a matching native runner.
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
@@ -82,12 +81,10 @@ jobs:
           retention-days: 2
 
   package-dmg:
-    name: Assemble universal app and DMG
+    name: Assemble app and DMG
     needs: build-rust
     runs-on: macos-15
     timeout-minutes: 60
-    env:
-      CARGO_TERM_COLOR: always
     steps:
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
