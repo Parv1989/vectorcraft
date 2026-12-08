@@ -70,7 +70,7 @@ for bin in vectorcraft vectorcraft-cli; do
   lipo -info "$WORK/bin/$bin"
   # Verify every requested slice is present (especially both slices in universal builds).
   for swift_arch in "${SWIFT_ARCHS[@]}"; do
-    lipo -verify_arch "$swift_arch" "$WORK/bin/$bin"
+    lipo "$WORK/bin/$bin" -verify_arch "$swift_arch"
   done
 done
 
@@ -156,7 +156,7 @@ done
 lipo -create -output "$APP/Contents/PlugIns/VectorCraftQuickLook.appex/Contents/MacOS/VectorCraftQuickLook" \
   "${QUICKLOOK_BINARIES[@]}"
 for swift_arch in "${SWIFT_ARCHS[@]}"; do
-  lipo -verify_arch "$swift_arch" "$APP/Contents/PlugIns/VectorCraftQuickLook.appex/Contents/MacOS/VectorCraftQuickLook"
+  lipo "$APP/Contents/PlugIns/VectorCraftQuickLook.appex/Contents/MacOS/VectorCraftQuickLook" -verify_arch "$swift_arch"
 done
 cp "$HERE/QuickLook/Info.plist" "$APP/Contents/PlugIns/VectorCraftQuickLook.appex/Contents/Info.plist"
 plutil -lint "$APP/Contents/PlugIns/VectorCraftQuickLook.appex/Contents/Info.plist"
