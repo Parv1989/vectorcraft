@@ -68,6 +68,10 @@ for bin in vectorcraft vectorcraft-cli; do
   for t in "${TARGETS[@]}"; do inputs+=("$CARGO_TARGET_DIR/$t/release/$bin"); done
   lipo -create -output "$WORK/bin/$bin" "${inputs[@]}"
   lipo -info "$WORK/bin/$bin"
+  # Verify every requested slice is present (especially both slices in universal builds).
+  for swift_arch in "${SWIFT_ARCHS[@]}"; do
+    lipo -verify_arch "$swift_arch" "$WORK/bin/$bin"
+  done
 done
 
 # ---- signing helpers ---------------------------------------------------------------------------
@@ -78,6 +82,19 @@ sign() {
   local kc=()
   [[ -n "${MACOS_KEYCHAIN:-}" ]] && kc=(--keychain "$MACOS_KEYCHAIN")
   codesign --force --sign "$IDENTITY" ${kc[@]+"${kc[@]}"} "${ts[@]}" "$@"
+}
+
+verify_app() {
+  # Verify nested code explicitly instead of relying on codesign --deep. On the
+  # ad-hoc CI build, deep verification mis-reports the embedded Quick Look XPC
+  # extension as an unsigned subcomponent.
+  local app="$1"
+  local quicklook="$app/Contents/PlugIns/VectorCraftQuickLook.appex"
+  codesign --verify --strict --verbose=2 "$app/Contents/MacOS/VectorCraft"
+  codesign --verify --strict --verbose=2 "$app/Contents/Helpers/vectorcraft-cli"
+  codesign --verify --strict --verbose=2 "$quicklook/Contents/MacOS/VectorCraftQuickLook"
+  codesign --verify --strict --verbose=2 "$quicklook"
+  codesign --verify --strict --verbose=2 "$app"
 }
 
 notarize() {
@@ -138,6 +155,9 @@ for swift_arch in "${SWIFT_ARCHS[@]}"; do
 done
 lipo -create -output "$APP/Contents/PlugIns/VectorCraftQuickLook.appex/Contents/MacOS/VectorCraftQuickLook" \
   "${QUICKLOOK_BINARIES[@]}"
+for swift_arch in "${SWIFT_ARCHS[@]}"; do
+  lipo -verify_arch "$swift_arch" "$APP/Contents/PlugIns/VectorCraftQuickLook.appex/Contents/MacOS/VectorCraftQuickLook"
+done
 cp "$HERE/QuickLook/Info.plist" "$APP/Contents/PlugIns/VectorCraftQuickLook.appex/Contents/Info.plist"
 plutil -lint "$APP/Contents/PlugIns/VectorCraftQuickLook.appex/Contents/Info.plist"
 chmod 755 "$APP/Contents/PlugIns/VectorCraftQuickLook.appex/Contents/MacOS/VectorCraftQuickLook"
@@ -153,10 +173,10 @@ copy_docs "$APP/Contents/Resources"
 # Keep every nested executable signed before signing the containing app bundle.
 sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP/Contents/MacOS/VectorCraft"
 sign --options runtime "$APP/Contents/Helpers/vectorcraft-cli"
-sign --options runtime "$APP/Contents/PlugIns/VectorCraftQuickLook.appex/Contents/MacOS/VectorCraftQuickLook"
-sign --options runtime "$APP/Contents/PlugIns/VectorCraftQuickLook.appex"
+# Sign the extension bundle recursively so its XPC executable is sealed with it.
+sign --deep --options runtime "$APP/Contents/PlugIns/VectorCraftQuickLook.appex"
 sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP"
-codesign --verify --strict --deep --verbose=2 "$APP"
+verify_app "$APP"
 
 if [[ "$NOTARIZE" = 1 ]]; then
   ditto -c -k --keepParent "$APP" "$WORK/VectorCraft-notarize.zip"
@@ -183,7 +203,7 @@ rm -f "$DMG"
 # storytold/pdfcraft#823). `create` attaches a device while it copies, which fails now and then on
 # CI runners ("Resource busy"), so it gets a few tries. The volume name has no version: .DS_Store
 # finds the background through an alias that includes it.
-# Usage: hdiutil_retry <what> <hdiutil args…>; tries five times with growing pauses.
+# Usage: hdiutil_retry with an operation and hdiutil arguments; retries up to five times.
 hdiutil_retry() {
   local what="$1" attempt
   shift
@@ -204,7 +224,7 @@ MOUNT="$WORK/dmg-check"
 rm -rf "$MOUNT"
 mkdir -p "$MOUNT"
 hdiutil_retry attach attach -nobrowse -readonly -mountpoint "$MOUNT" "$DMG" >/dev/null
-if ! codesign --verify --strict --deep --verbose=2 "$MOUNT/VectorCraft.app"; then
+if ! verify_app "$MOUNT/VectorCraft.app"; then
   hdiutil_retry detach detach "$MOUNT" >/dev/null || true
   exit 1
 fi

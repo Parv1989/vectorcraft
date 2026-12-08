@@ -7,7 +7,7 @@ on:
         description: Target macOS architecture
         required: true
         type: choice
-        default: aarch64
+        default: universal
         options:
           - aarch64
           - universal
@@ -61,6 +61,9 @@ jobs:
           toolchain: ${{ steps.rust.outputs.toolchain }}
           targets: ${{ steps.rust.outputs.targets }}
           components: ${{ steps.rust.outputs.components }}
+
+      - name: Validate macOS packaging script
+        run: bash -n packaging/macos/package.sh
 
       - name: Build unsigned macOS DMG
         env:
