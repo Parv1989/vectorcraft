@@ -770,7 +770,7 @@ impl StackDialog for GraphDataDialog {
             .accept_stays_open(true)
             // The sheet owns the scroll; the controls above it stay in view.
             .collection_body(true)
-            .shaped(|dialog| dialog.initial_focus(Initial::Default))
+            .shaped(|dialog| dialog.initial_focus(Initial::Default).resizable(true).overlay(|overlay| overlay.movable(true)).viewport())
             .show(ui, |ui, _, values| {
                 if let Some(reason) = refusal.clone() {
                     Notice::new(Tone::Bad, reason).layout(NoticeLayout::Inline).announce(Politeness::Assertive).show(ui);

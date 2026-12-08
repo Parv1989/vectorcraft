@@ -134,6 +134,12 @@
       "Software\\Classes\\.vectorcraft\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}",
       "",
       "{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.vectorcraft\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}",
+      "",
+      "{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}"
     ]
   ],
   "mode": "dualScope"

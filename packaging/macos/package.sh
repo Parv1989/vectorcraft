@@ -169,12 +169,25 @@ printf 'APPL????' >"$APP/Contents/PkgInfo"
 # The licences of the craft-fonts fonts embedded in the binary (release builds).
 copy_docs "$APP/Contents/Resources"
 
-# Sign inside-out: main app binary, helper, extension executable, extension bundle, then app.
-# Keep every nested executable signed before signing the containing app bundle.
+# Sign nested code before the containing app. In particular, the CLI helper must have a
+# standalone signature before codesign seals the outer VectorCraft.app bundle; otherwise
+# codesign reports the helper as an unsigned subcomponent while signing the app.
+HELPER="$APP/Contents/Helpers/vectorcraft-cli"
+QUICKLOOK="$APP/Contents/PlugIns/VectorCraftQuickLook.appex"
+QUICKLOOK_EXEC="$QUICKLOOK/Contents/MacOS/VectorCraftQuickLook"
+
+sign --options runtime "$HELPER"
+codesign --verify --strict --verbose=2 "$HELPER"
+
+# Sign the Quick Look executable first, then its extension bundle.
+sign --options runtime "$QUICKLOOK_EXEC"
+codesign --verify --strict --verbose=2 "$QUICKLOOK_EXEC"
+sign --options runtime "$QUICKLOOK"
+codesign --verify --strict --verbose=2 "$QUICKLOOK"
+
+# Sign the main executable only after all nested code has valid signatures, then seal the app.
 sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP/Contents/MacOS/VectorCraft"
-sign --options runtime "$APP/Contents/Helpers/vectorcraft-cli"
-# Sign the extension bundle recursively so its XPC executable is sealed with it.
-sign --deep --options runtime "$APP/Contents/PlugIns/VectorCraftQuickLook.appex"
+codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/VectorCraft"
 sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP"
 verify_app "$APP"
 

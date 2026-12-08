@@ -31,5 +31,5 @@ turn off "Always show icons, never thumbnails" and use a medium-or-larger icon v
 - Existing documents are supported; no resave or migration is required.
 - The provider has a 512 MiB input limit and a 30-second render timeout.
 - Windows Explorer's thumbnail cache may need clearing after upgrading the provider.
-- The MSI installs and registers the provider automatically in the selected install scope.
+- The MSI registers the provider automatically in the selected install scope under both the file-extension ShellEx key and the SystemFileAssociations fallback used by some Explorer configurations.
   The portable ZIP requires the per-user registration script above.

@@ -151,7 +151,7 @@ fn native_options(custom_titlebar: bool) -> eframe::NativeOptions {
             .with_drag_and_drop(true)
             .with_decorations(!custom_titlebar)
             .with_fullsize_content_view(true)
-            .with_titlebar_shown(false)
+            .with_titlebar_shown(!custom_titlebar)
             .with_title_shown(false)
             .with_icon(app_icon())
             .with_app_id(vectorcraft_ui_egui::os_window::app_id()),
@@ -673,8 +673,7 @@ fn main() -> std::process::ExitCode {
     // Windows' integrated borderless frame has been observed to lose active focus during
     // client-area mouse drags (WM_NCACTIVATE/WM_KILLFOCUS), cancelling canvas gestures.
     // Keep the native Windows non-client frame so mouse capture and focus remain stable.
-    let custom_titlebar = !cfg!(windows)
-        && matches!(decision.frame, craft::window::policy::Frame::Integrated(_));
+    let custom_titlebar = !cfg!(windows) && matches!(decision.frame, craft::window::policy::Frame::Integrated(_));
     let options = native_options(custom_titlebar);
     #[cfg(target_os = "linux")]
     let options = {

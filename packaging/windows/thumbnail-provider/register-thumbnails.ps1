@@ -11,12 +11,14 @@ if (-not (Test-Path $RegAsm)) { throw '.NET Framework 4.x RegAsm is not installe
 if (-not (Test-Path $Assembly)) { throw "Missing thumbnail provider: $Assembly" }
 $Classes = 'HKCU:\Software\Classes'
 $ExtensionKey = "$Classes\.vectorcraft\ShellEx\$Handler"
+$SystemAssociationKey = "$Classes\SystemFileAssociations\.vectorcraft\ShellEx\$Handler"
 
 if ($Unregister) {
   Remove-Item "$Classes\CLSID\$Clsid" -Recurse -Force -ErrorAction SilentlyContinue
   Remove-Item "$Classes\VectorCraft.ThumbnailProvider.ThumbnailProvider" -Recurse -Force -ErrorAction SilentlyContinue
   Remove-Item "$Classes\Record\$Record" -Recurse -Force -ErrorAction SilentlyContinue
   Remove-Item $ExtensionKey -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item $SystemAssociationKey -Recurse -Force -ErrorAction SilentlyContinue
 } else {
   # RegAsm's /regfile emits the official CLR COM registration without writing HKCR. Redirect
   # those entries into this user's Classes hive so a portable install never needs elevation.
@@ -34,6 +36,8 @@ if ($Unregister) {
   }
   New-Item -Path $ExtensionKey -Force | Out-Null
   Set-Item -Path $ExtensionKey -Value $Clsid
+  New-Item -Path $SystemAssociationKey -Force | Out-Null
+  Set-Item -Path $SystemAssociationKey -Value $Clsid
 }
 
 if (-not ('VectorCraftShellNotify' -as [type])) {

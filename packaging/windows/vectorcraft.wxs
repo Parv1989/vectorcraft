@@ -122,6 +122,8 @@
       <RegistryValue Root="HKMU" Key="Software\Classes\VectorCraft.ThumbnailProvider.ThumbnailProvider" Value="VectorCraft.ThumbnailProvider.ThumbnailProvider" Type="string" />
       <RegistryValue Root="HKMU" Key="Software\Classes\VectorCraft.ThumbnailProvider.ThumbnailProvider\CLSID" Value="{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}" Type="string" />
       <RegistryValue Root="HKMU" Key="Software\Classes\.vectorcraft\ShellEx\{E357FCCD-A995-4576-B01F-234630154E96}" Value="{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}" Type="string" />
+      <!-- Some Explorer versions resolve thumbnail handlers through SystemFileAssociations. -->
+      <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.vectorcraft\ShellEx\{E357FCCD-A995-4576-B01F-234630154E96}" Value="{A3B1B4A0-3E5D-4D95-9D2E-81E12A67C402}" Type="string" />
     </Component>
 
     <!-- Installed only with INSTALLDESKTOPSHORTCUT set (the Shortcuts page's box); removed with the
