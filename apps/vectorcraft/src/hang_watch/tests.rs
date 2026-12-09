@@ -118,7 +118,7 @@ fn the_report_names_the_stage_the_activity_the_commands_and_the_platform() {
         "UI input handling per frame (ms), oldest first: 0.1",
         "UI setup per frame (ms), oldest first: 0.2",
         "App shell per frame (ms), oldest first: 0.3",
-        "Docked panels and canvas per frame (ms), oldest first: 0.3",
+        "Docked panels and canvas per frame (ms), oldest first: 0.2",
         "Dock preparation per frame (ms), oldest first: 0.1",
         "DockArea widget per frame (ms), oldest first: 0.2",
         "Dock reconciliation per frame (ms), oldest first: 0.1",
