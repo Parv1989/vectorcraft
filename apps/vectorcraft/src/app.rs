@@ -17,6 +17,7 @@ impl eframe::App for App {
     // control channel asks for, and the frames carrying input it injected, to the automation roots
     // (`VectorcraftApp::with_automation_roots`), which are in force elsewhere in the process.
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.logic_start = Some(std::time::Instant::now());
         let _timed = BEACON.enter_timed(Stage::Logic);
         file_access::unconfined(|| {
             self.logic_frame(ctx, frame);
@@ -55,6 +56,7 @@ impl eframe::App for App {
         BEACON.enter(Stage::Idle);
     }
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.interface_start = Some(std::time::Instant::now());
         let _timed = BEACON.enter_timed(Stage::Interface);
         embed::before_ui(ui.ctx(), frame);
         #[cfg(target_os = "macos")]
@@ -122,9 +124,36 @@ impl App {
             return;
         }
         if let Some(start) = self.frame_start.take() {
+            let end = std::time::Instant::now();
             let work_ms = start.elapsed().as_secs_f32() * 1000.0;
+            let elapsed = |from: Option<std::time::Instant>, to: std::time::Instant| {
+                from.map_or(0.0, |from| to.saturating_duration_since(from).as_secs_f32() * 1000.0)
+            };
+            let logic_start = self.logic_start.take();
+            let interface_start = self.interface_start.take();
+            let input_ms = elapsed(Some(start), logic_start.unwrap_or(end));
+            let logic_ms = elapsed(logic_start, interface_start.unwrap_or(end));
+            let interface_ms = elapsed(interface_start, end);
             let previous_total_ms = frame.info().cpu_usage.map(|s| s * 1000.0);
-            BEACON.frame(FrameTime { work_ms, previous_total_ms }, self.app.session.documents().len());
+            let perf = self.app.perf;
+            BEACON.frame(
+                FrameTime {
+                    work_ms,
+                    input_ms,
+                    logic_ms,
+                    interface_ms,
+                    ui_input_ms: perf.ui_input_ms,
+                    ui_setup_ms: perf.ui_setup_ms,
+                    shell_ms: perf.shell_ms,
+                    docking_ms: perf.docking_ms,
+                    dock_prepare_ms: perf.dock_prepare_ms,
+                    dock_area_ms: perf.dock_area_ms,
+                    dock_finish_ms: perf.dock_finish_ms,
+                    overlays_ms: perf.overlays_ms,
+                    previous_total_ms,
+                },
+                self.app.session.documents().len(),
+            );
         }
         // Hide on macOS hides the window at once, before the window reports losing focus.
         let main_shown = ctx.input(|i| i.focused && i.viewport().minimized != Some(true))

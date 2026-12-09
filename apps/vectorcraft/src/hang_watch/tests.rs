@@ -84,7 +84,24 @@ fn the_report_names_the_stage_the_activity_the_commands_and_the_platform() {
     let beacon = Beacon::new();
     beacon.command("edit.copy");
     beacon.command("edit.paste");
-    beacon.frame(FrameTime { work_ms: 1.24, previous_total_ms: Some(3.5) }, 2);
+    beacon.frame(
+        FrameTime {
+            work_ms: 1.24,
+            input_ms: 0.2,
+            logic_ms: 0.3,
+            interface_ms: 0.74,
+            ui_input_ms: 0.1,
+            ui_setup_ms: 0.2,
+            shell_ms: 0.3,
+            docking_ms: 0.25,
+            dock_prepare_ms: 0.05,
+            dock_area_ms: 0.15,
+            dock_finish_ms: 0.05,
+            overlays_ms: 0.1,
+            previous_total_ms: Some(3.5),
+        },
+        2,
+    );
     let s = Sample { step: 9, stage: Stage::Interface, activity: Activity::ClipboardRead };
     let text = report(UNIX_EPOCH + Duration::from_secs(1_794_385_145), ms(3_240), s, &beacon, Duration::from_secs(754), &facts());
     for want in [
@@ -95,6 +112,17 @@ fn the_report_names_the_stage_the_activity_the_commands_and_the_platform() {
         "Recent commands, oldest first: edit.copy, edit.paste",
         "App work per frame (ms), oldest first: 1.2",
         "without waiting for the display (ms), oldest first: 3.5",
+        "Input hook per frame (ms), oldest first: 0.2",
+        "App logic per frame (ms), oldest first: 0.3",
+        "Interface per frame (ms), oldest first: 0.7",
+        "UI input handling per frame (ms), oldest first: 0.1",
+        "UI setup per frame (ms), oldest first: 0.2",
+        "App shell per frame (ms), oldest first: 0.3",
+        "Docked panels and canvas per frame (ms), oldest first: 0.2",
+        "Dock preparation per frame (ms), oldest first: 0.1",
+        "DockArea widget per frame (ms), oldest first: 0.2",
+        "Dock reconciliation per frame (ms), oldest first: 0.1",
+        "Floating windows and overlays per frame (ms), oldest first: 0.1",
         "Session: running for 754 s, 2 documents open",
         "Window system: Wayland; desktop: KDE; session type: wayland; Flatpak: yes",
         "Graphics: Test GPU (Vulkan, DiscreteGpu); requested present mode AutoVsync, frame latency 1",

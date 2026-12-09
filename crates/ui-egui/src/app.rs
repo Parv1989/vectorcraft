@@ -625,7 +625,9 @@ impl VectorcraftApp {
         let confined = self.automation_scope(&ctx);
         if let Err(msg) = file_access::confine(confined.as_ref(), || {
             vectorcraft_engine::guard::catch_panic(|| {
+                let input_started = std::time::Instant::now();
                 self.handle_input(&ctx);
+                self.perf.ui_input_ms = input_started.elapsed().as_secs_f32() * 1000.0;
                 self.ui_frame(ui);
                 self.window_keys(&ctx);
             })
@@ -647,12 +649,15 @@ impl VectorcraftApp {
         panel_docking::close_overlays_for_modal(self, &ctx);
         // Whether this pass draws the last step of an action playing at Step by Step.
         let step_held = crate::panels::actions::playback_held(self);
+        let t0_instant = std::time::Instant::now();
         let t0 = monotonic_ms();
         panels::library_panel::tidy(self);
         let given = self.ui.screen_mode();
         let mut control_bar_place = chrome::control_bar_place(&self.ui);
         // PLAN: assumed `chrome::window_title(&VectorcraftApp) -> String` (shell-01 A1 names the call, no row gives its signature; shell-w9).
         let window_title = chrome::window_title(self);
+        let shell_started = std::time::Instant::now();
+        self.perf.ui_setup_ms = shell_started.duration_since(t0_instant).as_secs_f32() * 1000.0;
         let shown = AppShell::new(WindowKey::main())
             .title_bar_if(true, chrome::app_bar)
             .options_bar(self.ui.control_bar, |ui, _cx, app: &mut VectorcraftApp| {
@@ -669,10 +674,14 @@ impl VectorcraftApp {
             .screen_mode(Bind::given(given))
             .allow_reveal(!self.ui.presenting())
             .body(|ui, cx, app: &mut VectorcraftApp| {
+                let docking_started = std::time::Instant::now();
                 panel_docking::show(app, ui, cx.shell().is_some_and(|shell| shell.panels_hidden()));
+                app.perf.docking_ms = docking_started.elapsed().as_secs_f32() * 1000.0;
                 crate::place::window_files(app, ui);
             })
             .show(ui, self);
+        self.perf.shell_ms = shell_started.elapsed().as_secs_f32() * 1000.0;
+        let overlays_started = std::time::Instant::now();
         chrome::set_control_bar_place(&mut self.ui, control_bar_place);
         if shown.screen_mode != given {
             self.ui.follow_screen_mode(shown.screen_mode);
@@ -713,6 +722,7 @@ impl VectorcraftApp {
         }
         // Last, over everything: the screen colour picker's loupe and capture windows.
         screen_color::show(self, ui);
+        self.perf.overlays_ms = overlays_started.elapsed().as_secs_f32() * 1000.0;
     }
 }
 

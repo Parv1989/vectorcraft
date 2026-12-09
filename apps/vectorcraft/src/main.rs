@@ -148,13 +148,10 @@ fn native_options(custom_titlebar: bool) -> eframe::NativeOptions {
             .with_title(vectorcraft_ui_egui::os_window::name())
             .with_inner_size(DEFAULT_SIZE)
             .with_min_inner_size(MIN_SIZE)
-            // Keep the native Windows title-bar Restore/Maximize control enabled explicitly.
-            .with_resizable(true)
-            .with_maximize_button(true)
             .with_drag_and_drop(true)
             .with_decorations(!custom_titlebar)
             .with_fullsize_content_view(true)
-            .with_titlebar_shown(!custom_titlebar)
+            .with_titlebar_shown(false)
             .with_title_shown(false)
             .with_icon(app_icon())
             .with_app_id(vectorcraft_ui_egui::os_window::app_id()),
@@ -218,6 +215,10 @@ struct App {
     screen_density: screen_density::Tracker,
     /// When this frame's input hook started, for the hang report's frame times (`hang_watch`).
     frame_start: Option<std::time::Instant>,
+    /// When the app's logic callback began, to separate it from the input hook.
+    logic_start: Option<std::time::Instant>,
+    /// When the app's interface callback began, to separate it from app logic.
+    interface_start: Option<std::time::Instant>,
     /// The shortest time between the starts of two frames, while the window presents without vsync
     /// ([`presentation::min_frame_interval`]).
     min_frame: Option<std::time::Duration>,
@@ -673,10 +674,7 @@ fn main() -> std::process::ExitCode {
     let titlebar_pref =
         if engine_pref("systemTitleBar").and_then(|v| v.as_bool()).unwrap_or(false) { TitleBarPref::System } else { TitleBarPref::Integrated };
     let decision = decide_for(Prefix::new("VECTORCRAFT"), shell_info.backend, titlebar_pref);
-    // Windows' integrated borderless frame has been observed to lose active focus during
-    // client-area mouse drags (WM_NCACTIVATE/WM_KILLFOCUS), cancelling canvas gestures.
-    // Keep the native Windows non-client frame so mouse capture and focus remain stable.
-    let custom_titlebar = !cfg!(windows) && matches!(decision.frame, craft::window::policy::Frame::Integrated(_));
+    let custom_titlebar = matches!(decision.frame, craft::window::policy::Frame::Integrated(_));
     let options = native_options(custom_titlebar);
     #[cfg(target_os = "linux")]
     let options = {
@@ -1012,6 +1010,8 @@ fn main() -> std::process::ExitCode {
                     display_profile: Default::default(),
                     screen_density: Default::default(),
                     frame_start: None,
+                    logic_start: None,
+                    interface_start: None,
                     min_frame,
                     last_frame_began: None,
                 }))

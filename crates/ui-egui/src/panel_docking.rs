@@ -1318,6 +1318,7 @@ pub(crate) fn continue_move(app: &mut VectorcraftApp, panel: &str, grab: egui::V
 /// Presentation Mode hides every panel and rail; the canvas stays. `keeps_tools`: the shell around the dock hides the
 /// panels and keeps the tools (Shift+Tab), as its `ShellCx` says; [`chrome_state`] is for code outside its pass.
 pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut egui::Ui, keeps_tools: bool) {
+    let prepare_started = std::time::Instant::now();
     let ctx = ui.ctx().clone();
     if let Some(panel) = app.dock_rt.raise.take() {
         raise(app, &ctx, &panel);
@@ -1344,6 +1345,8 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut egui::Ui, keeps_tools: boo
         HidePanels::None
     };
     let hand_over = app.dock_rt.hand_over.take();
+    app.perf.dock_prepare_ms = prepare_started.elapsed().as_secs_f32() * 1000.0;
+    let area_started = std::time::Instant::now();
     let output = {
         let mut panels = Panels { app: &mut *app };
         let mut area = DockArea::new(
@@ -1366,6 +1369,8 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut egui::Ui, keeps_tools: boo
         }
         if auto_collapse { area.auto_collapse().show(ui) } else { area.show(ui) }
     };
+    app.perf.dock_area_ms = area_started.elapsed().as_secs_f32() * 1000.0;
+    let finish_started = std::time::Instant::now();
     app.dock_rt.specs = specs;
     app.dock_rt.rails = rails;
     // A workspace a command switched to or changed in this pass (`Workspace::replace`) stays; the
@@ -1409,6 +1414,7 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut egui::Ui, keeps_tools: boo
     app.dock_rt.columns = output.columns;
     app.dock_rt.windows = output.windows;
     settle(app);
+    app.perf.dock_finish_ms = finish_started.elapsed().as_secs_f32() * 1000.0;
 }
 
 /// Is a modal window open in this pass: a modal dialog, Preferences, Keyboard Shortcuts or a file

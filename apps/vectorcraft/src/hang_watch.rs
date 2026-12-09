@@ -162,18 +162,47 @@ fn activity_lines(beacon: &Beacon, uptime: Duration) -> String {
         Some(c) => c.join(", "),
         None => "unavailable (being written)".to_string(),
     };
-    let (work, total) = match beacon.recent_frames() {
-        Some(frames) => {
-            let list = |f: &dyn Fn(&FrameTime) -> Option<f32>| {
-                let times: Vec<String> = frames.iter().filter_map(f).map(|ms| format!("{ms:.1}")).collect();
-                if times.is_empty() { "none".to_string() } else { times.join(", ") }
-            };
-            (list(&|t| Some(t.work_ms)), list(&|t| t.previous_total_ms))
-        }
-        None => ("unavailable (being written)".to_string(), "unavailable (being written)".to_string()),
-    };
+    let (work, total, input, logic, interface, ui_input, ui_setup, shell, docking, dock_prepare, dock_area, dock_finish, overlays) =
+        match beacon.recent_frames() {
+            Some(frames) => {
+                let list = |f: &dyn Fn(&FrameTime) -> Option<f32>| {
+                    let times: Vec<String> = frames.iter().filter_map(f).map(|ms| format!("{ms:.1}")).collect();
+                    if times.is_empty() { "none".to_string() } else { times.join(", ") }
+                };
+                (
+                    list(&|t| Some(t.work_ms)),
+                    list(&|t| t.previous_total_ms),
+                    list(&|t| Some(t.input_ms)),
+                    list(&|t| Some(t.logic_ms)),
+                    list(&|t| Some(t.interface_ms)),
+                    list(&|t| Some(t.ui_input_ms)),
+                    list(&|t| Some(t.ui_setup_ms)),
+                    list(&|t| Some(t.shell_ms)),
+                    list(&|t| Some(t.docking_ms)),
+                    list(&|t| Some(t.dock_prepare_ms)),
+                    list(&|t| Some(t.dock_area_ms)),
+                    list(&|t| Some(t.dock_finish_ms)),
+                    list(&|t| Some(t.overlays_ms)),
+                )
+            }
+            None => (
+                "unavailable (being written)".to_string(),
+                "unavailable (being written)".to_string(),
+                "unavailable (being written)".to_string(),
+                "unavailable (being written)".to_string(),
+                "unavailable (being written)".to_string(),
+                "unavailable (being written)".to_string(),
+                "unavailable (being written)".to_string(),
+                "unavailable (being written)".to_string(),
+                "unavailable (being written)".to_string(),
+                "unavailable (being written)".to_string(),
+                "unavailable (being written)".to_string(),
+                "unavailable (being written)".to_string(),
+                "unavailable (being written)".to_string(),
+            ),
+        };
     format!(
-        "Recent commands, oldest first: {commands}\nApp work per frame (ms), oldest first: {work}\nWork and drawing per frame, without waiting for the display (ms), oldest first: {total}\nSession: running for {} s, {} documents open\n",
+        "Recent commands, oldest first: {commands}\nApp work per frame (ms), oldest first: {work}\nWork and drawing per frame, without waiting for the display (ms), oldest first: {total}\nInput hook per frame (ms), oldest first: {input}\nApp logic per frame (ms), oldest first: {logic}\nInterface per frame (ms), oldest first: {interface}\nUI input handling per frame (ms), oldest first: {ui_input}\nUI setup per frame (ms), oldest first: {ui_setup}\nApp shell per frame (ms), oldest first: {shell}\nDocked panels and canvas per frame (ms), oldest first: {docking}\nDock preparation per frame (ms), oldest first: {dock_prepare}\nDockArea widget per frame (ms), oldest first: {dock_area}\nDock reconciliation per frame (ms), oldest first: {dock_finish}\nFloating windows and overlays per frame (ms), oldest first: {overlays}\nSession: running for {} s, {} documents open\n",
         uptime.as_secs(),
         beacon.documents(),
     )
