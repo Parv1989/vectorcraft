@@ -470,8 +470,15 @@ impl VectorcraftApp {
     /// a label's selected text (which takes Copy but no paste) is not text input.
     fn pastes_into_text(&self, ctx: &egui::Context) -> bool {
         self.session.tool_wants_text()
-            || (ctx.egui_wants_keyboard_input()
-                && craft::ui::runtime::focus::focused_rec(ctx).is_none_or(|rec| rec.stop.keys.edits.contains(craft::behavior::EditCommand::Paste)))
+            || match craft::ui::runtime::focus::focused_rec(ctx) {
+                // Framework fields (including NumberField in Preferences) keep focus in the
+                // framework registry, not egui's TextEdit focus. Honour their declared edit keys
+                // even when egui_wants_keyboard_input() is false, or Ctrl+V is mistaken for a
+                // canvas paste and never reaches the field.
+                Some(rec) => rec.stop.keys.edits.contains(craft::behavior::EditCommand::Paste),
+                // Ordinary egui TextEdits do not have a framework focus record.
+                None => ctx.egui_wants_keyboard_input(),
+            }
     }
 
     /// Paste `f`, which the host read from the system clipboard itself (a web page's paste carries

@@ -148,6 +148,9 @@ fn native_options(custom_titlebar: bool) -> eframe::NativeOptions {
             .with_title(vectorcraft_ui_egui::os_window::name())
             .with_inner_size(DEFAULT_SIZE)
             .with_min_inner_size(MIN_SIZE)
+            // Keep the native Windows title-bar Restore/Maximize control enabled explicitly.
+            .with_resizable(true)
+            .with_maximize_button(true)
             .with_drag_and_drop(true)
             .with_decorations(!custom_titlebar)
             .with_fullsize_content_view(true)

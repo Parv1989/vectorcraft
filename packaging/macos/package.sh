@@ -74,6 +74,10 @@ for bin in vectorcraft vectorcraft-cli; do
   done
 done
 
+# lipo creates a fresh output file and may not preserve the source executable mode.
+# Restore executable permissions before bundling or running either universal binary.
+chmod 755 "$WORK/bin/vectorcraft" "$WORK/bin/vectorcraft-cli"
+
 # ---- signing helpers ---------------------------------------------------------------------------
 sign() {
   # Hardened runtime + secure timestamp for a real identity; ad-hoc can't be timestamped.
