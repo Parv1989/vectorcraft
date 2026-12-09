@@ -388,4 +388,20 @@ pub struct Perf {
     pub frame_ms: f64,
     pub render_ms: f64,
     pub fps: f64,
+    /// Time spent handling egui-level input before laying out the interface.
+    pub ui_input_ms: f32,
+    /// Time spent preparing the shell before its main layout.
+    pub ui_setup_ms: f32,
+    /// Time spent laying out the application shell (includes docking).
+    pub shell_ms: f32,
+    /// Time spent drawing the docked panels and canvas inside the shell.
+    pub docking_ms: f32,
+    /// Time spent preparing dock state before the dock widget runs.
+    pub dock_prepare_ms: f32,
+    /// Time spent inside the DockArea widget, including panel bodies.
+    pub dock_area_ms: f32,
+    /// Time spent reconciling dock state after the DockArea widget runs.
+    pub dock_finish_ms: f32,
+    /// Time spent drawing floating windows, dialogs and overlays after the shell.
+    pub overlays_ms: f32,
 }

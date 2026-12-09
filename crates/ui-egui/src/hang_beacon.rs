@@ -146,6 +146,28 @@ impl Sample {
 pub struct FrameTime {
     /// The app's own work: from the input hook to the end of the interface.
     pub work_ms: f32,
+    /// Time in the host's raw input hook, before app logic.
+    pub input_ms: f32,
+    /// Time in the app's logic callback.
+    pub logic_ms: f32,
+    /// Time in the app's UI callback, including panels and dialogs.
+    pub interface_ms: f32,
+    /// Time spent handling egui-level input in the UI callback.
+    pub ui_input_ms: f32,
+    /// Time spent preparing the shell before its main layout.
+    pub ui_setup_ms: f32,
+    /// Time spent laying out the application shell (includes docking).
+    pub shell_ms: f32,
+    /// Time spent drawing docked panels and the canvas inside the shell.
+    pub docking_ms: f32,
+    /// Time spent preparing dock state before the dock widget runs.
+    pub dock_prepare_ms: f32,
+    /// Time spent inside the DockArea widget, including panel bodies.
+    pub dock_area_ms: f32,
+    /// Time spent reconciling dock state after the DockArea widget runs.
+    pub dock_finish_ms: f32,
+    /// Time spent drawing floating windows, dialogs and overlays after the shell.
+    pub overlays_ms: f32,
     /// The renderer's measure of the frame before: the app's work and drawing, without waiting for
     /// the display. `None` when the host has none.
     pub previous_total_ms: Option<f32>,
@@ -460,7 +482,24 @@ mod tests {
         assert_eq!(commands.first().map(String::as_str), Some("cmd.3"));
         assert_eq!(commands.last().map(String::as_str), Some("cmd.10"));
         for n in 0..RECENT_FRAMES + 2 {
-            b.frame(FrameTime { work_ms: n as f32, previous_total_ms: None }, 2);
+            b.frame(
+                FrameTime {
+                    work_ms: n as f32,
+                    input_ms: 0.0,
+                    logic_ms: 0.0,
+                    interface_ms: 0.0,
+                    ui_input_ms: 0.0,
+                    ui_setup_ms: 0.0,
+                    shell_ms: 0.0,
+                    docking_ms: 0.0,
+                    dock_prepare_ms: 0.0,
+                    dock_area_ms: 0.0,
+                    dock_finish_ms: 0.0,
+                    overlays_ms: 0.0,
+                    previous_total_ms: None,
+                },
+                2,
+            );
         }
         let frames = b.recent_frames().unwrap_or_default();
         assert_eq!(frames.len(), RECENT_FRAMES);

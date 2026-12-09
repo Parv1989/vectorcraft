@@ -139,9 +139,7 @@ pub fn app_bar(ui: &mut Ui, _cx: &mut BodyCx<'_>, app: &mut VectorcraftApp) {
     let end = |ui: &mut Ui, _: &mut BodyCx<'_>| trailing(ui, &mut app.borrow_mut());
     // A nightly's window and Dock entry carry its own name, so they never read as the stable app's.
     let title = if crate::os_window::stable_services_allowed() { tl!("VectorCraft") } else { crate::os_window::name() };
-    // Windows keeps the real OS frame. Do not paint a second set of caption buttons in the app bar;
-    // the native title bar (shown by the main viewport builder) owns Minimize/Maximize/Restore/Close.
-    let bar = if cfg!(windows) { TitleBar::new().frame(Frame::Native) } else { TitleBar::new() };
+    let bar = TitleBar::new();
     let out = if titled {
         bar.surface(SurfaceKind::Background).show_titled(ui, Title::new(title), start, end)
     } else {
