@@ -69,6 +69,8 @@ mod tablet;
 mod window_frame;
 mod windows_alt_codes;
 #[cfg(windows)]
+mod windows_caption;
+#[cfg(windows)]
 mod windows_cores;
 #[cfg(windows)]
 mod windows_display_size;
@@ -699,6 +701,9 @@ fn main() -> std::process::ExitCode {
         let mut options = options;
         options.event_loop_builder = Some(Box::new(|builder| {
             builder.with_msg_hook(|msg| {
+                if windows_caption::msg_hook(msg) {
+                    return true;
+                }
                 // Alt + keypad codes (#5108), which winit drops; neither hook consumes a message.
                 windows_alt_codes::msg_hook(msg);
                 windows_stylus::msg_hook(msg)
