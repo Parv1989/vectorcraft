@@ -37,7 +37,7 @@ jobs:
       CARGO_PROFILE_RELEASE_LTO: "false"
     steps:
       - name: Checkout repository
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
 
       - name: Checkout craft-fonts
         uses: storytold/craft-common-actions/actions/checkout-craft-fonts@main
@@ -87,7 +87,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout repository
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
 
       - name: Checkout craft-fonts
         uses: storytold/craft-common-actions/actions/checkout-craft-fonts@main
@@ -96,14 +96,14 @@ jobs:
 
       - name: Download Apple Silicon binaries
         if: inputs.arch == 'universal' || inputs.arch == 'aarch64'
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: vectorcraft-rust-aarch64-apple-darwin
           path: target/aarch64-apple-darwin/release
 
       - name: Download Intel binaries
         if: inputs.arch == 'universal' || inputs.arch == 'x86_64'
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: vectorcraft-rust-x86_64-apple-darwin
           path: target/x86_64-apple-darwin/release
