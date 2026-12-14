@@ -711,11 +711,11 @@ fn a_cmyk_document_starts_with_cmyk_swatches_and_stores_new_colours_as_cmyk() {
     let managed = |c: Color| cms.convert(&c, vectorcraft_color::cms::Model::Cmyk, cms.settings().intent);
     let a = rect_filled(&mut s, json!({"color": "#ff0000"}));
     assert_eq!(fill(&s, a), Paint::solid(managed(Color::rgb(1.0, 0.0, 0.0))));
-    // Gray stays Gray; keepModel keeps RGB; gradient stops follow the document too.
+    // Gray stays Gray; keepModel stores RGB as CMYK too; gradient stops follow the document too.
     run(&mut s, "paint.setFill", json!({"ids": [a.0], "color": {"gray": 0.4}}));
     assert_eq!(fill(&s, a), Paint::solid(Color::gray(0.4)));
     run(&mut s, "paint.setFill", json!({"ids": [a.0], "color": "#ff0000", "keepModel": true}));
-    assert_eq!(fill(&s, a), Paint::solid(Color::rgb(1.0, 0.0, 0.0)));
+    assert_eq!(fill(&s, a), Paint::solid(managed(Color::rgb(1.0, 0.0, 0.0))));
     run(
         &mut s,
         "paint.setFill",
@@ -749,15 +749,21 @@ fn a_cmyk_document_stores_rgb_colors_given_to_the_swatch_commands_as_cmyk() {
     let r = run(&mut s, "swatch.newGroup", json!({"name": "G", "colors": ["#00ff00"]}));
     assert_eq!(color(&s, &r["swatches"][0]), Some(managed(green)));
     let kept = run(&mut s, "swatch.newGroup", json!({"name": "K", "colors": ["#00ff00"], "keepModel": true}));
-    assert_eq!(color(&s, &kept["swatches"][0]), Some(green), "keepModel keeps RGB");
+    assert_eq!(color(&s, &kept["swatches"][0]), Some(managed(green)), "keepModel stores CMYK too");
     let r = run(&mut s, "swatch.editGroup", json!({"group": "G", "colors": ["#ff0000", "#00ff00"]}));
     assert_eq!((color(&s, &r["swatches"][0]), color(&s, &r["swatches"][1])), (Some(managed(red)), Some(managed(green))));
     let name = run(&mut s, "swatch.new", json!({"color": "#000000", "keepModel": true}))["name"].clone();
-    assert_eq!(color(&s, &name), Some(Color::BLACK));
+    assert_eq!(color(&s, &name), Some(managed(Color::BLACK)));
     run(&mut s, "swatch.edit", json!({"name": name, "color": "#ff0000"}));
     assert_eq!(color(&s, &name), Some(managed(red)));
-    // An RGB swatch sent back unchanged stays RGB.
-    let rgb = run(&mut s, "swatch.new", json!({"color": "#00ff00", "keepModel": true}))["name"].clone();
+    // An RGB swatch sent back unchanged stays RGB. The commands store no RGB color in a CMYK
+    // document, so the swatch comes in by an edit of its own.
+    s.edit("RGB swatch", |d, _| {
+        d.swatches.push(vectorcraft_color::Swatch { name: "RGB Green".into(), paint: Paint::solid(green), global: false, spot: false });
+        Ok(())
+    })
+    .unwrap();
+    let rgb = json!("RGB Green");
     run(&mut s, "swatch.edit", json!({"name": rgb, "color": "#00ff00", "global": true}));
     assert_eq!(color(&s, &rgb), Some(green));
     run(&mut s, "swatch.newGroup", json!({"name": "H", "swatches": [rgb]}));

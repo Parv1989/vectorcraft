@@ -306,6 +306,8 @@ pub struct VectorcraftApp {
     pub(crate) object_dialogs: dialogs::object_dialogs::ObjectDialogs,
     /// The open dialogs of the colour area.
     pub(crate) color_dialogs: dialogs::color_picker::ColorDialogs,
+    /// The values last typed in the Color panel's RGB-family rows for a colour stored as CMYK.
+    pub(crate) color_panel_kept: Option<panels::color::KeptValues>,
     /// The plug-in dialog, while one is open.
     pub(crate) plugin_dialog: Option<dialogs::plugin::PluginDialog>,
     /// The add-on panels' session state.

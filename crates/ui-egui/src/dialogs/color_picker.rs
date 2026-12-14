@@ -330,11 +330,7 @@ fn paint_command(target: &Target, c: Color) -> (&'static str, Value) {
 /// The picked colour as the document takes it: an RGB colour is CMYK in a CMYK document; CMYK,
 /// grey and Lab colours stay as they are.
 fn in_document_model(app: &VectorcraftApp, c: Color) -> Color {
-    if matches!(c, Color::Rgb { .. }) && app.session.active().is_some_and(|s| s.doc.color_mode == ColorMode::Cmyk) {
-        let [cy, m, y, k] = c.to_cmyk_managed(cms::active().settings().intent);
-        return Color::cmyk(cy, m, y, k);
-    }
-    c
+    crate::panels::color::document_color(app, c)
 }
 
 /// Show the picked colour on the target while the picker is open: each new colour replaces the last

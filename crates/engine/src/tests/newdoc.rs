@@ -786,12 +786,15 @@ fn a_redefined_default_graphic_style_in_a_profile_is_the_default_fill_and_stroke
     // A profile with the shipped style, here converted to CMYK, leaves the fill and stroke the user chose.
     s.execute("select.none", &json!({})).unwrap();
     s.execute("paint.setFill", &json!({"color": "#00ff00", "keepModel": true})).unwrap();
+    // In this CMYK document the green is stored as CMYK, as every color there is.
+    let chosen = s.paint.fill.clone();
+    assert!(matches!(chosen.color(), Some(vectorcraft_color::Color::Cmyk { .. })) && chosen != green, "{chosen:?}");
     s.execute("file.new", &json!({"profile": "Mobile", "colorMode": "cmyk"})).unwrap();
     assert_eq!(s.doc().unwrap().doc.color_mode, ColorMode::Cmyk);
-    assert_eq!(s.paint.fill, green);
+    assert_eq!(s.paint.fill, chosen);
     // So does a document without a profile, and Default Fill and Stroke there gives white and 1 pt black.
     s.execute("file.new", &json!({})).unwrap();
-    assert_eq!(s.paint.fill, green);
+    assert_eq!(s.paint.fill, chosen);
     s.execute("paint.default", &json!({})).unwrap();
     assert_eq!(s.paint, vectorcraft_tools::PaintDefaults::default());
     let _ = std::fs::remove_dir_all(&dir);

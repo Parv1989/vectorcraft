@@ -369,12 +369,16 @@ pub(crate) fn redefined_default_style(d: &Document) -> Option<&GraphicStyle> {
     if same(&GraphicStyle::new(DEFAULT_GRAPHIC_STYLE, Appearance::default_art())) {
         return None;
     }
+    // The shipped style as Document Color Mode converts it, or as a CMYK document opens it (its
+    // white and black on the black plate, [`crate::Session::add_document`]).
     if d.color_mode != ColorMode::Rgb {
-        let mut shipped = Document::new_with_mode(1.0, 1.0, ColorMode::Rgb);
-        shipped.graphic_styles.retain(|o| o.name == DEFAULT_GRAPHIC_STYLE);
-        super::colormgmt::set_color_mode(&mut shipped, d.color_mode, true, None, super::colormgmt::Grays::Profile);
-        if shipped.graphic_styles.first().is_some_and(same) {
-            return None;
+        for grays in [super::colormgmt::Grays::Profile, super::colormgmt::Grays::Black] {
+            let mut shipped = Document::new_with_mode(1.0, 1.0, ColorMode::Rgb);
+            shipped.graphic_styles.retain(|o| o.name == DEFAULT_GRAPHIC_STYLE);
+            super::colormgmt::set_color_mode(&mut shipped, d.color_mode, true, None, grays);
+            if shipped.graphic_styles.first().is_some_and(same) {
+                return None;
+            }
         }
     }
     Some(g)

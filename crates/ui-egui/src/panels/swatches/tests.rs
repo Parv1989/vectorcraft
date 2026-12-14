@@ -498,11 +498,12 @@ fn new_swatch_dialog_prefills_the_active_colour_and_saves_into_the_selected_grou
     assert!(doc(&app).swatch("New Gradient Swatch 2").is_some_and(|w| matches!(w.paint, Paint::Gradient(_))));
 }
 
-/// In a CMYK document a swatch made from an RGB fill keeps RGB, as the Color Guide's copies
-/// do: Alt-click on New Swatch, the New Swatch dialog, the Fill proxy dropped on the panel and
-/// Alt-dropped on a color swatch, and the same for a gradient's stops.
+/// In a CMYK document a fill given in RGB is stored as CMYK (a CMYK document holds no RGB colors),
+/// and a swatch made from it, or from an RGB color dropped, is that CMYK color: Alt-click on New
+/// Swatch, the New Swatch dialog, the Fill proxy dropped on the panel and Alt-dropped on a color
+/// swatch, and the same for a gradient's stops.
 #[test]
-fn swatches_made_from_an_rgb_fill_stay_rgb_in_a_cmyk_document() {
+fn swatches_made_from_an_rgb_fill_are_cmyk_in_a_cmyk_document() {
     let mut app = app();
     let ctx = context(&app);
     let key = crate::dialogs::new_swatch::KIND;
@@ -513,23 +514,24 @@ fn swatches_made_from_an_rgb_fill_stay_rgb_in_a_cmyk_document() {
         other => panic!("a gradient: {other:?}"),
     };
     let rgb = Color::from_hex("#2a6fb0").unwrap();
+    let stored = crate::testing::stored_in_cmyk(rgb);
     app.run("shape.rectangle", json!({"x": 0, "y": 0, "width": 50, "height": 50})).unwrap();
     app.run("paint.setFill", json!({"color": "#2a6fb0", "keepModel": true})).unwrap();
     new_swatch(&mut app, &[], alt());
-    assert_eq!(newest(&app), Paint::solid(rgb), "Alt-click on New Swatch");
+    assert_eq!(newest(&app), Paint::solid(stored), "Alt-click on New Swatch");
     new_swatch(&mut app, &[], none());
     dialog_frame(&mut app, &ctx);
     confirm(&mut app, key);
-    assert_eq!(newest(&app), Paint::solid(rgb), "the New Swatch dialog");
+    assert_eq!(newest(&app), Paint::solid(stored), "the New Swatch dialog");
     dropped(&mut app, PanelDrag::paint(Paint::solid(rgb)), "Red", none());
-    assert_eq!(newest(&app), Paint::solid(rgb), "the proxy dropped on the panel: {}", app.ui.status);
+    assert_eq!(newest(&app), Paint::solid(stored), "the proxy dropped on the panel: {}", app.ui.status);
     dropped(&mut app, PanelDrag::paint(Paint::solid(rgb)), "Red", alt());
-    assert_eq!(doc(&app).swatch("Red").map(|w| w.paint.color()), Some(Some(rgb)), "Alt-dropped on Red");
+    assert_eq!(doc(&app).swatch("Red").map(|w| w.paint.color()), Some(Some(stored)), "Alt-dropped on Red");
     // A gradient's RGB stops.
     let stops = json!([{"offset": 0, "color": "#ff8000"}, {"offset": 1, "color": "#2a6fb0"}]);
     app.run("paint.setFill", json!({"gradient": {"stops": stops}, "keepModel": true})).unwrap();
     let grad = crate::panels::current_paints(&app).0;
-    let rgb_stops = vec![Color::from_hex("#ff8000").unwrap(), rgb];
+    let rgb_stops = vec![crate::testing::stored_in_cmyk(Color::from_hex("#ff8000").unwrap()), stored];
     assert_eq!(stop_colors(&grad), rgb_stops);
     new_swatch(&mut app, &[], alt());
     assert_eq!(stop_colors(&newest(&app)), rgb_stops, "Alt-click on New Swatch");
@@ -882,11 +884,11 @@ fn a_color_cmd_dropped_on_the_panel_becomes_a_spot_swatch() {
     dropped(&mut app, PanelDrag::paint(Paint::solid(Color::from_hex("#654321").unwrap())), "Red", none());
     let newest = newest_swatch(&app);
     assert_eq!((newest.spot, newest.global, spot_count(&app)), (false, false, spots));
-    // An RGB color in a CMYK document stays RGB; the document stays CMYK.
+    // An RGB color in a CMYK document is stored as CMYK, as every color there is; the document stays CMYK.
     app.run("file.documentColorMode", json!({"mode": "cmyk"})).unwrap();
     dropped(&mut app, PanelDrag::paint(Paint::solid(rgb)), "Red", cmd());
     let newest = newest_swatch(&app);
-    assert_eq!((newest.paint, newest.spot), (Paint::solid(rgb), true), "{}", app.ui.status);
+    assert_eq!((newest.paint, newest.spot), (Paint::solid(crate::testing::stored_in_cmyk(rgb)), true), "{}", app.ui.status);
     assert_eq!(doc(&app).color_mode, vectorcraft_doc::ColorMode::Cmyk);
     let count = doc(&app).swatches_iter().count();
     app.run("edit.undo", json!({})).unwrap();

@@ -44,24 +44,25 @@ fn dropped_colours_recolour_or_add_an_opaque_stop() {
     assert_eq!((v.len(), i, v[1].color, v[1].offset, v[1].opacity), (3, 1, red, 0.3, 1.0));
 }
 
-/// In a CMYK document an RGB swatch's color applied to the selected stop or freeform point
-/// keeps its model, as the swatch applied to a fill does.
+/// In a CMYK document a swatch made from an RGB color is CMYK (a CMYK document holds no RGB
+/// colors), and its color applied to the selected stop or freeform point is that CMYK color.
 #[test]
-fn a_swatch_color_on_a_stop_or_a_point_keeps_its_model_in_a_cmyk_document() {
+fn a_swatch_color_on_a_stop_or_a_point_is_cmyk_in_a_cmyk_document() {
     let stops = json!([{"offset": 0, "color": {"c": 0, "m": 0, "y": 0, "k": 0}}, {"offset": 1, "color": {"c": 0, "m": 0, "y": 0, "k": 1}}]);
     let mut app = app(json!({"gradient": {"stops": stops}}));
     app.run("file.documentColorMode", json!({"mode": "cmyk"})).unwrap();
     let orange = Color::rgb8(255, 128, 0);
+    let stored = crate::testing::stored_in_cmyk(orange);
     app.run("swatch.new", json!({"name": "Screen", "color": "#ff8000", "keepModel": true})).unwrap();
     app.run("gradient.selectStop", json!({"index": 1})).unwrap();
     assert!(recolor_selected(&mut app, orange, &json!({"swatch": "Screen"})));
     let Paint::Gradient(g) = active_paint(&app) else { panic!("a gradient fill") };
-    assert_eq!(g.gradient.stops[1].color, orange);
+    assert_eq!(g.gradient.stops[1].color, stored);
     app.run("paint.editGradient", json!({"kind": "freeform"})).unwrap();
     app.run("paint.freeform.selectPoint", json!({"index": 1})).unwrap();
     assert!(recolor_selected(&mut app, orange, &json!({"swatch": "Screen"})));
     let Paint::Gradient(g) = active_paint(&app) else { panic!("a gradient fill") };
-    assert_eq!(g.freeform.map(|f| f.points[1].color), Some(orange));
+    assert_eq!(g.freeform.map(|f| f.points[1].color), Some(stored));
 }
 
 /// While the Shape Builder paints with a freeform fill, which lies on no object, the panel shows
@@ -92,16 +93,17 @@ fn the_shape_builders_freeform_fill_is_edited_by_its_stops() {
     assert!(rig.fixture.by_label("Delete Point").is_none(), "no point controls for the tool's fill");
 }
 
-/// In a CMYK document Add to Swatches and Save to Swatches keep the gradient's RGB stops RGB.
+/// In a CMYK document a gradient's RGB stops are stored as CMYK, and Add to Swatches and Save to
+/// Swatches keep the stops as the gradient has them.
 #[test]
-fn a_gradient_saved_as_a_swatch_keeps_its_stops_models_in_a_cmyk_document() {
+fn a_gradient_saved_as_a_swatch_keeps_its_stops_in_a_cmyk_document() {
     let mut app = app(json!({"color": "#000000"}));
     app.run("file.documentColorMode", json!({"mode": "cmyk"})).unwrap();
     let stops = json!([{"offset": 0, "color": "#ff8000"}, {"offset": 1, "color": {"c": 0, "m": 0, "y": 0, "k": 1}}]);
     app.run("paint.setFill", json!({"gradient": {"stops": stops}, "keepModel": true})).unwrap();
     let g = current(&app).expect("a gradient fill");
     let colors = |g: &GradientPaint| g.gradient.stops.iter().map(|s| s.color).collect::<Vec<_>>();
-    assert_eq!(colors(&g), [Color::rgb8(255, 128, 0), Color::cmyk(0.0, 0.0, 0.0, 1.0)]);
+    assert_eq!(colors(&g), [crate::testing::stored_in_cmyk(Color::rgb8(255, 128, 0)), Color::cmyk(0.0, 0.0, 0.0, 1.0)]);
     save_to_swatches(&mut app, &g).unwrap();
     let Some(Paint::Gradient(saved)) = app.session.doc().unwrap().doc.swatches.last().map(|w| w.paint.clone()) else { panic!("a gradient swatch") };
     assert_eq!(colors(&saved), colors(&g));
@@ -390,10 +392,10 @@ fn a_dropped_swatch_adds_or_recolours_a_stop() {
     assert_eq!(hexes(&rig.app())[0], "#0066cc");
 }
 
-/// In a CMYK document a colour dropped on the slider of an RGB gradient keeps its model, as the
-/// gradient's other stops do.
+/// In a CMYK document a gradient and a swatch given in RGB are stored as CMYK, and a colour dropped
+/// on the gradient's slider is the swatch's CMYK colour, between the other stops.
 #[test]
-fn a_color_dropped_on_the_ramp_keeps_its_model_in_a_cmyk_document() {
+fn a_color_dropped_on_the_ramp_is_cmyk_in_a_cmyk_document() {
     let mut app = app(json!({"gradient": {}}));
     app.run("file.documentColorMode", json!({"mode": "cmyk"})).unwrap();
     let rgb = json!([{"offset": 0, "color": "#ffffff"}, {"offset": 1, "color": "#000000"}]);
@@ -403,7 +405,7 @@ fn a_color_dropped_on_the_ramp_keeps_its_model_in_a_cmyk_document() {
     let (a, b) = (rig.at("Color stop 1 of 2"), rig.at("Color stop 2 of 2"));
     rig.drag(rig.swatch("Drop Red"), pos2((a.x + b.x) / 2.0, a.y));
     let stops: Vec<Color> = fill(&rig.app()).gradient.stops.iter().map(|s| s.color).collect();
-    assert_eq!(stops, [Color::WHITE, Color::rgb(1.0, 0.0, 0.0), Color::BLACK]);
+    assert_eq!(stops, [Color::WHITE, Color::rgb(1.0, 0.0, 0.0), Color::BLACK].map(crate::testing::stored_in_cmyk));
 }
 
 #[test]

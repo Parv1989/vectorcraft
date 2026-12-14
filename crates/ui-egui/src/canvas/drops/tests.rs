@@ -92,12 +92,13 @@ fn drop_dithered_rgb_gradient(app: &mut VectorcraftApp, fill: bool) -> NodeId {
 }
 
 #[test]
-fn a_gradient_drop_preserves_rgb_stops_and_fill_dither() {
+fn a_gradient_drop_keeps_its_stops_in_the_documents_mode_and_fill_dither() {
     let (mut app, _ctx) = app_with_canvas();
     let id = drop_dithered_rgb_gradient(&mut app, true);
     let doc = &app.session.active().unwrap().doc;
     let Paint::Gradient(fill) = doc.node(id).unwrap().appearance.fill_paint() else { panic!("expected a gradient fill") };
-    assert_eq!(fill.gradient.stops[0].color, Color::rgb8(255, 0, 0));
+    // The document is CMYK: the RGB stop is stored as CMYK, as every color there is.
+    assert_eq!(fill.gradient.stops[0].color, crate::testing::stored_in_cmyk(Color::rgb8(255, 0, 0)));
     assert!(fill.gradient.dither);
 }
 
@@ -107,7 +108,7 @@ fn a_dithered_gradient_drop_applies_to_a_stroke_without_dither() {
     let id = drop_dithered_rgb_gradient(&mut app, false);
     let doc = &app.session.active().unwrap().doc;
     let Paint::Gradient(stroke) = &doc.node(id).unwrap().appearance.stroke().unwrap().paint else { panic!("expected a gradient stroke") };
-    assert_eq!(stroke.gradient.stops[0].color, Color::rgb8(255, 0, 0));
+    assert_eq!(stroke.gradient.stops[0].color, crate::testing::stored_in_cmyk(Color::rgb8(255, 0, 0)));
     assert!(!stroke.gradient.dither);
 }
 

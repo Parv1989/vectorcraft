@@ -130,10 +130,19 @@ impl ColorModel for WorkingRgb {
     }
 }
 
-/// CMYK through the active colour settings, 0 to 100 %: the C, M, Y and K rows of this panel and of
-/// the Color Picker convert as the art draws, so they show a colour's stored inks and agree with each
-/// other and with the hex field (the framework's own CMYK converts through a built-in profile).
+/// CMYK through the active colour settings, in whole percents: the C, M, Y and K rows of this panel
+/// and of the Color Picker convert as the art draws, so they show a colour's stored inks and agree
+/// with each other and with the hex field (the framework's own CMYK converts through a built-in
+/// profile), and an RGB colour converts to whole-percent inks, as the reference app shows them.
 pub(crate) struct WorkingCmyk;
+
+/// The C, M, Y and K rows: whole percents, a step of 1 %.
+const CMYK_CHANNELS: [Channel; 4] = [
+    Channel { name: "Cyan", qualified: "CMYK cyan", label: "C", min: 0.0, max: 100.0, unit: "%", decimals: 0, step: 1.0, track_stops: 9 },
+    Channel { name: "Magenta", qualified: "CMYK magenta", label: "M", min: 0.0, max: 100.0, unit: "%", decimals: 0, step: 1.0, track_stops: 9 },
+    Channel { name: "Yellow", qualified: "CMYK yellow", label: "Y", min: 0.0, max: 100.0, unit: "%", decimals: 0, step: 1.0, track_stops: 9 },
+    Channel { name: "Black", qualified: "CMYK black", label: "K", min: 0.0, max: 100.0, unit: "%", decimals: 0, step: 1.0, track_stops: 9 },
+];
 
 impl ColorModel for WorkingCmyk {
     fn id(&self) -> &'static str {
@@ -143,11 +152,11 @@ impl ColorModel for WorkingCmyk {
         framework_cmyk().name()
     }
     fn channels(&self) -> &[Channel] {
-        framework_cmyk().channels()
+        &CMYK_CHANNELS
     }
     fn from_srgb(&self, c: Srgba) -> ModelValues {
         let cms = cms::active();
-        let [c, m, y, k] = cms.srgb_to_cmyk([c.r, c.g, c.b], cms.settings().intent);
+        let [c, m, y, k] = cms.srgb_to_cmyk([c.r, c.g, c.b], cms.settings().intent).map(whole_percent);
         model_values(&Color::cmyk(c, m, y, k))
     }
     fn to_srgb(&self, v: &[f32; MAX_CHANNELS]) -> Srgba {
@@ -158,18 +167,53 @@ impl ColorModel for WorkingCmyk {
     }
 }
 
-/// The framework's CMYK model, for the channels and names [`WorkingCmyk`] shares with it.
+/// The framework's CMYK model, for the name [`WorkingCmyk`] shares with it.
 fn framework_cmyk() -> &'static CmykModel {
     static MODEL: std::sync::LazyLock<CmykModel> = std::sync::LazyLock::new(|| CmykModel::new(CmykConverter::coated().clone()));
     &MODEL
 }
 
 /// `c`'s inks (0 to 1) through the active colour settings, as the art draws CMYK: a CMYK colour's
-/// own inks, any other colour converted so the inks look as it does. Every CMYK readout and
-/// conversion of the colour UI uses it, so they agree with the C, M, Y and K rows.
+/// own inks, any other colour converted so the inks look as it does, in whole percents. Every CMYK
+/// readout and conversion of the colour UI uses it, so they agree with the C, M, Y and K rows.
 pub(crate) fn cmyk_of(c: &Color) -> [f32; 4] {
+    if let Color::Cmyk { .. } = c {
+        return c.to_cmyk();
+    }
     let cms = cms::active();
-    cms.to_cmyk(c, cms.settings().intent)
+    cms.to_cmyk(c, cms.settings().intent).map(whole_percent)
+}
+
+/// An ink (0 to 1) rounded to a whole percent.
+fn whole_percent(v: f32) -> f32 {
+    (v.clamp(0.0, 1.0) * 100.0).round() / 100.0
+}
+
+/// `c` as the active document stores a colour: in a CMYK document an RGB colour is CMYK in whole
+/// percents ([`cmyk_of`]), as every colour of a CMYK document is; Gray, Lab and CMYK colours, and
+/// every colour of an RGB document, as they are. The panel and the Color Picker store through it.
+pub(crate) fn document_color(app: &VectorcraftApp, c: Color) -> Color {
+    let cmyk_document = app.session.active().is_some_and(|st| st.doc.color_mode == vectorcraft_doc::ColorMode::Cmyk);
+    if cmyk_document && matches!(c, Color::Rgb { .. }) {
+        let [cy, m, y, k] = cmyk_of(&c);
+        return Color::cmyk(cy, m, y, k);
+    }
+    c
+}
+
+/// The values typed in the RGB, HSB or Web Safe RGB rows for a colour the document stored as CMYK
+/// ([`document_color`]), with the colour stored: while the target still has that colour, the rows
+/// show the values as typed (an out-of-gamut green stays R 0 G 255 B 65) and the panel stays on
+/// those rows, as the reference app's does, instead of the stored colour's own CMYK.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct KeptValues {
+    values: ModelValues,
+    stored: Color,
+}
+
+/// The values kept for `c` ([`KeptValues`]), if `c` is the colour they were stored as.
+fn kept_for(app: &VectorcraftApp, c: &Color) -> Option<ModelValues> {
+    app.color_panel_kept.filter(|k| k.stored == *c).map(|k| k.values)
 }
 
 /// The colour's values in its own model (working RGB 0 to 255, CMYK %, K %, Lab L*a*b*), which the
@@ -216,6 +260,19 @@ fn picked_color(p: &PickedColor, mode: ColorPanelMode, recent: &[Color]) -> Colo
         cms::Model::Rgb if shown.is_none() => color,
         _ => convert_to(mode, &color),
     }
+}
+
+/// The colour a pick of the panel stores ([`picked_color`], as the document takes it,
+/// [`document_color`]): in a CMYK document a pick in the RGB-family rows is stored as CMYK, and the
+/// values typed are kept for the rows ([`KeptValues`]).
+fn store_pick(app: &mut VectorcraftApp, picked: &PickedColor, mode: ColorPanelMode, recent: &[Color]) -> Color {
+    let color = picked_color(picked, mode, recent);
+    let stored = document_color(app, color);
+    app.color_panel_kept = match picked.model {
+        Some(values) if stored != color && values.model != "cmyk" => Some(KeptValues { values, stored }),
+        _ => None,
+    };
+    stored
 }
 
 /// The mode whose model a pick without model values takes ([`picked_color`]): the rows shown, and
@@ -293,7 +350,10 @@ pub(crate) fn shown(app: &VectorcraftApp, tgt: &Target) -> ColorPanelShown {
     let defaults = app.session.active().is_none_or(|st| st.selection.subjects().is_empty());
     let mode = match (tgt.color(), stored) {
         (_, Some(m)) if defaults => m,
-        (Some(c), stored) => stored.filter(|m| holds(*m, &c)).unwrap_or_else(|| own_mode(&c)),
+        // A colour stored as CMYK from values typed in the RGB-family rows keeps those rows.
+        (Some(c), stored) => stored
+            .filter(|m| holds(*m, &c) || (mode_model(*m) == cms::Model::Rgb && kept_for(app, &c).is_some_and(|v| v.model != "cmyk")))
+            .unwrap_or_else(|| own_mode(&c)),
         (None, stored) => stored.unwrap_or(ColorPanelMode::RgbSliders),
     };
     ColorPanelShown::Mode(mode)
@@ -468,6 +528,16 @@ pub(crate) fn set_mode(app: &mut VectorcraftApp, tgt: &Target, mode: ColorPanelM
     app.ui.color_panel.mode = mode;
     if let Some(c) = tgt.color() {
         let conv = convert_to(mode, &c);
+        // In a CMYK document the RGB-family rows show the colour, which stays CMYK: their values
+        // are kept for it ([`KeptValues`]) instead of an RGB colour the document would not hold.
+        if document_color(app, conv) != conv {
+            let stored = if tgt.tint().is_some() { document_color(app, conv) } else { c };
+            if stored != c {
+                apply(app, tgt, stored, Live::Released, false);
+            }
+            app.color_panel_kept = Some(KeptValues { values: model_values(&conv), stored });
+            return;
+        }
         if conv != c || tgt.tint().is_some() {
             apply(app, tgt, conv, Live::Released, false);
         }
@@ -513,7 +583,8 @@ fn apply_with(app: &mut VectorcraftApp, tgt: &Target, out: &ColorPanelOutput) {
     for (which, event) in &out.edits {
         let behind = matches!(which, PanelTarget::Background);
         apply_event(app, event, &EditPath::Preview, &mut |app, picked: &PickedColor, phase| {
-            choose(app, tgt, picked_color(picked, mode, &recent), phase, behind);
+            let stored = store_pick(app, picked, mode, &recent);
+            choose(app, tgt, stored, phase, behind);
         });
     }
     if let (Some(event), Some(tint)) = (&out.tint, tgt.tint()) {
@@ -616,7 +687,7 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
     let fill_active = app.session.fill_active;
     let colors = if fill_active { [fill_color, stroke_color] } else { [stroke_color, fill_color] };
     let active = if fill_active { Well::Primary } else { Well::Secondary };
-    let edited = tgt.color().map(|c| PickedColor::in_model(srgba(&c), model_values(&c)));
+    let edited = tgt.color().map(|c| PickedColor::in_model(srgba(&c), kept_for(app, &c).unwrap_or_else(|| model_values(&c))));
     let rows = shown(app, &tgt);
     let printable = gamut(app);
     let stored: Vec<Color> = app.session.recent_colors.to_vec();

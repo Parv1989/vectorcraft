@@ -29,6 +29,20 @@ pub(crate) fn windowed(mut app: crate::VectorcraftApp) -> crate::VectorcraftApp 
     app
 }
 
+/// `c` as a CMYK document stores a colour given to it: an RGB colour converted to CMYK through the
+/// colour settings, as `paint.setFill` stores it there (a CMYK document holds no RGB colours); any
+/// other colour as it is.
+pub(crate) fn stored_in_cmyk(c: vectorcraft_color::Color) -> vectorcraft_color::Color {
+    use vectorcraft_color::cms;
+    match c {
+        vectorcraft_color::Color::Rgb { .. } => {
+            let cms = cms::active();
+            cms.convert(&c, cms::Model::Cmyk, cms.settings().intent)
+        }
+        other => other,
+    }
+}
+
 /// A context with the runtime, the app's interface fonts and its root theme installed.
 pub(crate) fn ui_context() -> egui::Context {
     let ctx = egui::Context::default();

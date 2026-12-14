@@ -4358,16 +4358,17 @@ mod tests {
         assert_eq!(undo_len(&rc.app()), undo + 1, "one undo step");
     }
 
-    /// In a CMYK document colors opened alone are saved as a new color group in their own model.
+    /// In a CMYK document colors opened alone are saved as a new color group in CMYK, as every
+    /// color there is.
     #[test]
-    fn a_new_group_from_colors_keeps_their_model_in_a_cmyk_document() {
+    fn a_new_group_from_colors_is_cmyk_in_a_cmyk_document() {
         let mut app = VectorcraftApp::new(Session::new(), Default::default());
         app.run("file.new", json!({"width": 100, "height": 100, "colorMode": "cmyk"})).unwrap();
         let mut rc = opened(app, json!({"colors": ["#ff8000"]}));
         rc.confirm().unwrap();
         let app = rc.app();
         let g = app.session.doc().unwrap().doc.swatch_groups.last().expect("a new color group");
-        assert_eq!(g.swatches.iter().filter_map(|w| w.paint.color()).collect::<Vec<_>>(), [Color::rgb8(255, 128, 0)]);
+        assert_eq!(g.swatches.iter().filter_map(|w| w.paint.color()).collect::<Vec<_>>(), [crate::testing::stored_in_cmyk(Color::rgb8(255, 128, 0))]);
     }
 
     fn group_hex(app: &VectorcraftApp, name: &str) -> Option<Vec<String>> {

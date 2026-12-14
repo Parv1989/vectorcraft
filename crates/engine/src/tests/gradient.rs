@@ -45,14 +45,16 @@ fn new_gradient_defaults_follow_the_cmyk_document_mode() {
     }
 }
 
+/// keepModel in a CMYK document stores the stops as CMYK too (a CMYK document holds no RGB colors),
+/// and an edit that does not touch the stops keeps them.
 #[test]
-fn editing_an_explicit_rgb_gradient_in_cmyk_keeps_its_color_model() {
+fn editing_a_gradient_made_with_keep_model_in_cmyk_keeps_its_cmyk_stops() {
     let mut s = Session::new();
     s.execute("file.new", &json!({"width":200,"height":200,"colorMode":"cmyk"})).unwrap();
     let id = rect(&mut s, 10.0, 10.0, 100.0, 100.0);
     s.execute("paint.editGradient", &json!({"kind":"linear","keepModel":true})).unwrap();
     let before = fill_gradient(&s, id).gradient.stops;
-    assert!(before.iter().all(|stop| matches!(stop.color, Color::Rgb { .. })));
+    assert!(before.iter().all(|stop| matches!(stop.color, Color::Cmyk { .. })), "{before:?}");
     s.execute("paint.editGradient", &json!({"angle":45})).unwrap();
     assert_eq!(fill_gradient(&s, id).gradient.stops, before);
 }

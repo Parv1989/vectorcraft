@@ -886,7 +886,15 @@ fn model_param_chooses_the_model_of_the_new_colour() {
     let mut s = session();
     run(&mut s, "file.new", json!({"width": 400, "height": 200, "colorMode": "cmyk"}));
     let art = NodeId(run(&mut s, "shape.rectangle", json!({"x": 10, "y": 10, "width": 15, "height": 15}))["id"].as_u64().unwrap());
-    run(&mut s, "paint.setFill", json!({"ids": [art.0], "color": "#1a1a1a", "keepModel": true}));
+    // The commands store no RGB color in a CMYK document, so the RGB art comes in by an edit of its own.
+    s.edit("RGB art", |d, _| {
+        let n = d.node_mut(art).expect("the art");
+        n.appearance =
+            vectorcraft_doc::Appearance::basic(vectorcraft_color::Paint::solid(Color::rgb8(0x1a, 0x1a, 0x1a)), vectorcraft_color::Paint::None, 0.0)
+                .into();
+        Ok(())
+    })
+    .unwrap();
     assert_eq!(fill(&s, art).model(), vectorcraft_color::cms::Model::Rgb);
     select_all(&mut s);
     let map = json!({"#1a1a1a": {"c": 0, "m": 0, "y": 0, "k": 100}});

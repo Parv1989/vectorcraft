@@ -253,6 +253,7 @@ impl VectorcraftApp {
             save_pdf: None,
             object_dialogs: Default::default(),
             color_dialogs: Default::default(),
+            color_panel_kept: None,
             plugin_dialog: None,
             addon_panels: Default::default(),
             addon_dialogs: Default::default(),

@@ -875,9 +875,9 @@ fn rgb_colors_given_to_a_cmyk_document_separate_through_the_color_settings() {
     assert_eq!(g.gradient.stops[0].color, managed_cmyk(blue));
     let name = s.execute("swatch.new", &json!({"color": "#53aadf"})).unwrap()["name"].as_str().unwrap().to_string();
     assert_eq!(s.doc().unwrap().doc.swatch(&name).and_then(|w| w.paint.color()), Some(managed_cmyk(blue)));
-    // keepModel still keeps RGB.
+    // keepModel stores CMYK too: a CMYK document holds no RGB colors.
     s.execute("paint.setFill", &json!({"color": "#53aadf", "keepModel": true})).unwrap();
-    assert_eq!(node(&s, a).appearance.fill_paint().color(), Some(blue));
+    assert_eq!(node(&s, a).appearance.fill_paint().color(), Some(managed_cmyk(blue)));
 }
 
 /// A new CMYK document.
@@ -951,7 +951,7 @@ fn rgb_type_colors_given_to_a_cmyk_document_separate_through_the_color_settings(
     s.execute("text.setStyle", &json!({"ids": [t.0], "fill": {"c": 10, "m": 20, "y": 30, "k": 40}})).unwrap();
     assert!(runs(&s).iter().all(|r| r.0 == Some(Color::cmyk(0.1, 0.2, 0.3, 0.4))), "{:?}", runs(&s));
     s.execute("text.setRangeStyle", &json!({"id": t.0, "start": 0, "end": 2, "stroke": "#53aadf", "keepModel": true})).unwrap();
-    assert_eq!(runs(&s)[0].1, Some(Color::rgb8(83, 170, 223)), "keepModel keeps RGB");
+    assert_eq!(runs(&s)[0].1, Some(blue), "keepModel stores CMYK too");
 }
 
 /// In a CMYK document, `text.create`, `text.createInPath`, `text.setStyle` and `text.setRangeStyle`
@@ -987,12 +987,12 @@ fn a_shape_builder_hex_fill_in_a_cmyk_document_separates_through_the_color_setti
     let r = s.execute("shapeBuilder.merge", &json!({"ids": [a.0, b.0], "points": [[20, 30], [80, 30]], "fill": "#53aadf"})).unwrap();
     let merged = NodeId(r["merged"].as_u64().unwrap());
     assert_eq!(node(&s, merged).appearance.fill_paint().color(), Some(managed_cmyk(Color::rgb8(83, 170, 223))));
-    // The paint form takes keepModel.
+    // The paint form takes keepModel, which stores CMYK too.
     let (a, b) = (rect(&mut s, 200.0), rect(&mut s, 230.0));
     let fill = json!({"color": "#53aadf", "keepModel": true});
     let r = s.execute("shapeBuilder.merge", &json!({"ids": [a.0, b.0], "points": [[210, 30], [270, 30]], "fill": fill})).unwrap();
     let merged = NodeId(r["merged"].as_u64().unwrap());
-    assert_eq!(node(&s, merged).appearance.fill_paint().color(), Some(Color::rgb8(83, 170, 223)));
+    assert_eq!(node(&s, merged).appearance.fill_paint().color(), Some(managed_cmyk(Color::rgb8(83, 170, 223))));
 }
 
 /// RGB colors given to gradient stops, freeform gradient points and gradient mesh points in a CMYK
@@ -1011,19 +1011,24 @@ fn rgb_gradient_and_mesh_colors_given_to_a_cmyk_document_separate_through_the_co
     let stops = |s: &Session| gradient(s).gradient.stops.iter().map(|st| st.color).collect::<Vec<_>>();
     s.execute("paint.editGradient", &json!({"stops": [{"offset": 0, "color": {"gray": 0}}, {"offset": 1, "color": "#53aadf"}]})).unwrap();
     assert_eq!(stops(&s), vec![Color::gray(0.0), blue]);
-    // keepModel keeps RGB, and stops sent back with only their offsets changed keep their colors.
-    let rgb = [Color::rgb8(255, 0, 0), Color::rgb8(83, 170, 223)];
+    // keepModel stores CMYK too, and stops sent back with only their offsets changed keep their colors.
+    let rgb = [red, blue];
     s.execute("paint.editGradient", &json!({"stops": [{"offset": 0, "color": "#ff0000"}, {"offset": 1, "color": "#53aadf"}], "keepModel": true}))
         .unwrap();
     assert_eq!(stops(&s), rgb);
     s.execute("paint.editGradient", &json!({"stops": [{"offset": 0.2, "color": "#ff0000"}, {"offset": 1, "color": "#53aadf"}]})).unwrap();
     assert_eq!(stops(&s), rgb);
-    // A stop naming an RGB process swatch takes the swatch's color as it is.
+    // A stop naming an RGB process swatch takes the swatch's color as it is. The commands store no RGB
+    // color in a CMYK document, so the swatch comes in by an edit of its own.
     let orange = Color::rgb8(255, 128, 0);
-    s.execute("swatch.new", &json!({"name": "Screen", "color": "#ff8000", "keepModel": true})).unwrap();
+    s.edit("RGB swatch", |d, _| {
+        d.swatches.push(vectorcraft_color::Swatch { name: "Screen".into(), paint: Paint::solid(orange), global: false, spot: false });
+        Ok(())
+    })
+    .unwrap();
     let named = json!([{"offset": 0, "swatch": "Screen"}, {"offset": 1, "color": "#53aadf"}]);
     s.execute("paint.editGradient", &json!({"stops": named})).unwrap();
-    assert_eq!(stops(&s), [orange, rgb[1]], "the RGB blue the gradient has stays RGB");
+    assert_eq!(stops(&s), [orange, rgb[1]], "the blue the gradient has stays as it is");
     s.execute("paint.setFill", &json!({"gradient": {"stops": named}})).unwrap();
     assert_eq!(stops(&s), [orange, blue]);
     let magenta = Color::cmyk(0.0, 1.0, 0.0, 0.0);
@@ -1051,7 +1056,7 @@ fn rgb_gradient_and_mesh_colors_given_to_a_cmyk_document_separate_through_the_co
         k => panic!("not a mesh: {k:?}"),
     };
     s.execute("object.mesh.setPointColor", &json!({"id": m.0, "index": 1, "color": "#53aadf", "keepModel": true})).unwrap();
-    assert_eq!(mesh(&s)[1], Color::rgb8(83, 170, 223), "keepModel keeps RGB");
+    assert_eq!(mesh(&s)[1], blue, "keepModel stores CMYK too");
     s.execute("object.mesh.setPointColor", &json!({"id": m.0, "index": 0, "color": "#53aadf"})).unwrap();
     assert_eq!(mesh(&s)[0], blue);
     let i = s.execute("object.mesh.addLine", &json!({"id": m.0, "x": 320, "y": 30, "color": "#ff0000"})).unwrap()["index"].as_u64().unwrap() as usize;
@@ -1065,8 +1070,8 @@ fn rgb_gradient_and_mesh_colors_given_to_a_cmyk_document_separate_through_the_co
     let after = mesh(&s);
     assert!(after.len() > before, "the click adds a line");
     assert!(after.contains(&cyan), "{after:?}");
-    // An RGB fill kept with keepModel stays RGB on the new point.
-    let orange = Color::rgb8(255, 128, 0);
+    // An RGB fill given with keepModel is stored as CMYK, and so is the new point.
+    let orange = managed_cmyk(Color::rgb8(255, 128, 0));
     s.execute("select.set", &json!({"ids": []})).unwrap();
     s.execute("paint.setFill", &json!({"color": "#ff8000", "keepModel": true})).unwrap();
     s.pointer(&PointerEvent::new(PointerKind::Down, 340.0, 20.0), ViewInfo::default()).unwrap();

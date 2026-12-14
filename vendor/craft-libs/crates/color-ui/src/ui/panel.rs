@@ -1053,13 +1053,11 @@ impl Body<'_> {
         let color = self.color();
         // The host's own values of the colour (typed CMYK, a working space's numbers) stand when they give the colour.
         let given = self.picked().and_then(|picked| picked.model);
-        // VectorCraft stores CMYK as native ink values and displays it through its active CMS.
-        // The picker may use a different CMYK converter, so an sRGB round-trip comparison here
-        // would reject perfectly valid host values and re-separate all four channels on every frame.
-        let from_host = given.filter(|values| {
-            values.model == model.id()
-                && (model.id() == "cmyk" || model.to_srgb(&values.values).same_rgb8(color))
-        });
+        // The host's values in the rows' model stand as given: CMYK stored as native inks and shown
+        // through the host's colour management, and values typed in other rows for a colour the host
+        // stored in another model (an out-of-gamut RGB colour a CMYK document stores as CMYK). An sRGB
+        // round-trip comparison here would reject them and re-read the rows from the colour each frame.
+        let from_host = given.filter(|values| values.model == model.id());
         let kept = self.kept.values[self.target.index()]
             .iter()
             .find(|values| values.model == model.id() && model.to_srgb(&values.values).same_rgb8(color));

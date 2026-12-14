@@ -973,9 +973,10 @@ mod tests {
         assert_eq!(st.doc.swatches.last().unwrap().paint.color().map(|c| c.to_hex()), Some(g.grid[0][8].to_hex()));
     }
 
-    /// In a CMYK document the cells of an RGB guide are saved in RGB, their own model.
+    /// In a CMYK document the base color is stored as CMYK (a CMYK document holds no RGB colors), and
+    /// the guide's cells are saved as the guide shows them, none of them RGB.
     #[test]
-    fn saved_cells_keep_their_model_in_a_cmyk_document() {
+    fn saved_cells_are_cmyk_in_a_cmyk_document() {
         let mut app = app();
         app.run("file.documentColorMode", json!({"mode": "cmyk"})).unwrap();
         app.run("paint.setFill", json!({"color": "#3366cc", "keepModel": true})).unwrap();
@@ -984,7 +985,7 @@ mod tests {
         let cells = &[(0, 0), (0, 6)].to_vec();
         save_selected(&mut app, cells).unwrap();
         let g = guide_of(&app);
-        assert!(matches!(g.grid[0][6], Color::Rgb { .. }), "{:?}", g.grid[0][6]);
+        assert!(!matches!(g.grid[0][6], Color::Rgb { .. }), "{:?}", g.grid[0][6]);
         let sw = &app.session.doc().unwrap().doc.swatches;
         let saved: Vec<Color> = sw[sw.len() - 2..].iter().filter_map(|w| w.paint.color()).collect();
         assert_eq!(saved, [g.grid[0][0], g.grid[0][6]]);
@@ -1030,8 +1031,8 @@ mod tests {
         assert_eq!(last_group(&app).1, g.colors);
     }
 
-    /// A guide limited to a library saves its snapped cells, and an RGB cell stays RGB in a CMYK
-    /// document.
+    /// A guide limited to a library saves its snapped cells, an RGB cell as CMYK in a CMYK document
+    /// (a CMYK document holds no RGB colors).
     #[test]
     fn save_color_group_saves_limited_cells_in_their_own_model() {
         let mut app = app();
@@ -1044,10 +1045,11 @@ mod tests {
         let cells = [(0, 1), (0, 7)];
         save_group(&mut app, &cells);
         let made = last_group(&app).1;
-        assert_eq!(made, [g.grid[0][1], g.grid[0][7]]);
-        assert!(made.iter().all(|c| matches!(c, Color::Rgb { .. })), "{made:?}");
+        let cells = [g.grid[0][1], g.grid[0][7]];
+        assert_eq!(made, cells.map(crate::testing::stored_in_cmyk));
+        assert!(made.iter().all(|c| matches!(c, Color::Cmyk { .. })), "{made:?}");
         let members = library_hexes(&app, "web-safe-216");
-        assert!(made.iter().all(|c| members.contains(&c.to_hex())), "the snapped colors");
+        assert!(cells.iter().all(|c| members.contains(&c.to_hex())), "the snapped colors");
     }
 
     /// A document with a selected rectangle and the spot color swatch "Ink", made the guide's base

@@ -54,7 +54,7 @@ fn shown_mode(app: &VectorcraftApp) -> Option<ColorPanelMode> {
 /// In a CMYK document the sliders keep the model picked in the panel for a gradient stop and a
 /// freeform point, as they do for a solid fill.
 #[test]
-fn a_gradient_stop_and_a_freeform_point_keep_the_panels_model_in_a_cmyk_document() {
+fn a_gradient_stop_and_a_freeform_point_store_cmyk_in_a_cmyk_document() {
     let mut app = app();
     app.run("file.documentColorMode", json!({"mode": "cmyk"})).unwrap();
     let stops = json!([{"offset": 0, "color": {"c": 0, "m": 0, "y": 0, "k": 0}}, {"offset": 1, "color": {"c": 0, "m": 100, "y": 100, "k": 0}}]);
@@ -62,21 +62,23 @@ fn a_gradient_stop_and_a_freeform_point_keep_the_panels_model_in_a_cmyk_document
     app.select_tool("gradient");
     app.run("gradient.selectStop", json!({"index": 1})).unwrap();
     let orange = Color::rgb8(255, 128, 0);
+    // A CMYK document holds no RGB colors: the stop and the point take the orange as CMYK.
+    let stored = crate::testing::stored_in_cmyk(orange);
     let tgt = target_with(&app, false);
     apply(&mut app, &tgt, orange, Live::Released, false);
     let Paint::Gradient(g) = crate::panels::current_paints(&app).0 else { panic!("still a gradient") };
-    assert_eq!(g.gradient.stops[1].color, orange);
+    assert_eq!(g.gradient.stops[1].color, stored);
     app.run("paint.editGradient", json!({"kind": "freeform"})).unwrap();
     let tgt = target_with(&app, false);
     assert!(matches!(tgt, Target::Point { index: 0, .. }), "a freeform point is the target");
     apply(&mut app, &tgt, orange, Live::Released, false);
     let Paint::Gradient(g) = crate::panels::current_paints(&app).0 else { panic!("still a gradient") };
-    assert_eq!(g.freeform.map(|f| f.points[0].color), Some(orange));
+    assert_eq!(g.freeform.map(|f| f.points[0].color), Some(stored));
 }
 
 /// In a CMYK document the menu's Create New Swatch saves the color the panel shows in that color's
-/// model: an RGB object gives an RGB swatch, and CMYK, gray and spot colors give swatches of their
-/// own colors.
+/// model: an RGB color given is stored as CMYK (a CMYK document holds no RGB colors), and CMYK, gray
+/// and spot colors give swatches of their own colors.
 #[test]
 fn create_new_swatch_keeps_the_shown_colors_model_in_a_cmyk_document() {
     let mut app = app();
@@ -85,7 +87,7 @@ fn create_new_swatch_keeps_the_shown_colors_model_in_a_cmyk_document() {
     let newest = |app: &VectorcraftApp| app.session.doc().unwrap().doc.swatches.last().cloned().expect("a swatch");
     let ink = app.session.doc().unwrap().doc.swatch("Ink").and_then(|w| w.paint.color()).unwrap();
     for (fill, model) in [
-        (json!({"color": "#336699", "keepModel": true}), vectorcraft_color::cms::Model::Rgb),
+        (json!({"color": "#336699", "keepModel": true}), vectorcraft_color::cms::Model::Cmyk),
         (json!({"color": {"c": 10, "m": 20, "y": 30, "k": 5}}), vectorcraft_color::cms::Model::Cmyk),
         (json!({"color": {"gray": 0.4}}), vectorcraft_color::cms::Model::Gray),
         (json!({"swatch": "Ink"}), ink.model()),
@@ -491,4 +493,48 @@ fn a_recent_colour_keeps_its_own_inks_in_the_cmyk_rows() {
     let picked = picked_color(&chip(&green), ColorPanelMode::CmykSliders, &recent);
     assert!(matches!(picked, Color::Cmyk { .. }), "{picked:?}");
     assert_eq!(picked_color(&chip(&green), ColorPanelMode::RgbSliders, &recent), green, "the RGB rows keep an RGB chip");
+}
+
+/// In a CMYK document the RGB rows store a colour as CMYK (whole percents), as every colour there
+/// is, keep showing the values typed (an out-of-gamut green stays R 0 G 255 B 65) and stay on the RGB
+/// rows, while the art shows the colour the inks print.
+#[test]
+fn rgb_rows_in_a_cmyk_document_store_cmyk_and_keep_the_values_typed() {
+    let mut app = VectorcraftApp::new(Session::new(), Default::default());
+    app.run("file.new", json!({"width": 200, "height": 200, "colorMode": "cmyk"})).unwrap();
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 50, "height": 50})).unwrap();
+    app.session.fill_active = true;
+    app.ui.color_panel.mode = ColorPanelMode::RgbSliders;
+    let typed = ModelValues::new("rgb", &[0.0, 255.0, 65.0]);
+    let pick = PickedColor::in_model(Srgba::rgb(0.0, 1.0, 65.0 / 255.0), typed);
+    let tgt = target_now(&app);
+    let stored = store_pick(&mut app, &pick, ColorPanelMode::RgbSliders, &[]);
+    let Color::Cmyk { c, m, y, k } = stored else { panic!("stored as CMYK: {stored:?}") };
+    assert!([c, m, y, k].iter().all(|v| ((v * 100.0).round() - v * 100.0).abs() < 1e-4), "whole percents: {stored:?}");
+    apply(&mut app, &tgt, stored, Live::Released, false);
+    assert_eq!(crate::panels::current_paints(&app).0.color(), Some(stored));
+    assert_eq!(shown_mode(&app), Some(ColorPanelMode::RgbSliders), "the RGB rows stay");
+    assert_eq!(kept_for(&app, &stored), Some(typed), "the rows show the values typed");
+    // In an RGB document the RGB rows store RGB, and nothing is kept.
+    app.run("file.new", json!({"width": 200, "height": 200})).unwrap();
+    assert!(matches!(store_pick(&mut app, &pick, ColorPanelMode::RgbSliders, &[]), Color::Rgb { .. }));
+    assert_eq!(app.color_panel_kept, None);
+}
+
+/// In a CMYK document picking the RGB or HSB rows from the menu leaves the colour CMYK (the document
+/// holds no RGB colours) and the panel shows those rows, with the colour's RGB values.
+#[test]
+fn picking_rgb_rows_in_a_cmyk_document_keeps_the_colour_cmyk() {
+    let mut app = VectorcraftApp::new(Session::new(), Default::default());
+    app.run("file.new", json!({"width": 200, "height": 200, "colorMode": "cmyk"})).unwrap();
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 50, "height": 50})).unwrap();
+    app.run("paint.setFill", json!({"color": {"c": 47, "m": 0, "y": 100, "k": 0}})).unwrap();
+    app.session.fill_active = true;
+    let before = crate::panels::current_paints(&app).0.color().expect("a fill");
+    for mode in [ColorPanelMode::RgbSliders, ColorPanelMode::HsbSliders] {
+        let tgt = target_now(&app);
+        set_mode(&mut app, &tgt, mode);
+        assert_eq!(crate::panels::current_paints(&app).0.color(), Some(before), "{mode:?}: the colour stays CMYK");
+        assert_eq!(shown_mode(&app), Some(mode), "{mode:?}: the rows picked show");
+    }
 }

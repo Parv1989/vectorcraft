@@ -1336,3 +1336,43 @@ fn document_mode_index_keeps_registration_and_missing_link_fallbacks() {
         assert_eq!(fill_of(&s, missing), mode_index_link(to_cmyk(stored), "Missing", 0.5));
     }
 }
+
+/// A CMYK document holds no RGB colors: an RGB color given in it is stored as CMYK through the color
+/// settings, also with `keepModel` (the Color panel's RGB rows ask for it), which keeps a Gray color.
+#[test]
+fn a_cmyk_document_stores_rgb_colors_as_cmyk_even_with_keep_model() {
+    let _g = GLOBAL.lock().unwrap_or_else(|e| e.into_inner());
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100, "colorMode": "cmyk"})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 40})).unwrap();
+    let fill = |s: &Session| s.doc().unwrap().doc.node(s.doc().unwrap().selection.objects[0]).unwrap().appearance.fill_paint().color();
+    s.execute("paint.setFill", &json!({"color": "#00ff41", "keepModel": true})).unwrap();
+    let green = fill(&s).unwrap();
+    assert!(matches!(green, Color::Cmyk { .. }), "{green:?}");
+    s.execute("paint.setFill", &json!({"color": {"gray": 40}, "keepModel": true})).unwrap();
+    assert!(matches!(fill(&s), Some(Color::Gray { .. })), "Gray stays Gray");
+}
+
+/// A CMYK document opens without RGB colors: those its file holds (art, graphic styles) open as
+/// CMYK, their neutrals black ink only, so the art prints from four inks as it shows.
+#[test]
+fn a_cmyk_document_opens_its_rgb_colors_as_cmyk() {
+    let _g = GLOBAL.lock().unwrap_or_else(|e| e.into_inner());
+    let mut d = Document::new_with_mode(100.0, 100.0, ColorMode::Cmyk);
+    let id = d.alloc_id();
+    let layer = d.default_layer();
+    let pts = [vectorcraft_geom::Point::new(10.0, 10.0), vectorcraft_geom::Point::new(60.0, 10.0), vectorcraft_geom::Point::new(60.0, 60.0)];
+    let path = vectorcraft_geom::PathData::single(vectorcraft_geom::SubPath::polyline(&pts, true));
+    let mut n = vectorcraft_doc::Node::path(id, path, vectorcraft_doc::Appearance::basic(Paint::solid(Color::rgb(0.2, 0.8, 0.3)), Paint::None, 0.0));
+    n.name = Some("RGB art".into());
+    d.insert(layer, 0, n).unwrap();
+    let mut s = Session::new();
+    let saved = vectorcraft_format::base64_encode(&vectorcraft_format::save(&d, false));
+    s.execute("document.open", &json!({"name": "rgb-in-cmyk.vectorcraft", "dataBase64": saved})).unwrap();
+    let doc = &s.doc().unwrap().doc;
+    assert!(matches!(doc.node(id).unwrap().appearance.fill_paint().color(), Some(Color::Cmyk { .. })), "the art is CMYK");
+    let styles: Vec<Color> =
+        doc.graphic_styles.iter().flat_map(|g| [g.appearance.fill_paint().color(), g.appearance.stroke_paint().color()]).flatten().collect();
+    assert!(!styles.is_empty() && styles.iter().all(|c| !matches!(c, Color::Rgb { .. })), "{styles:?}");
+    assert!(styles.contains(&Color::cmyk(0.0, 0.0, 0.0, 1.0)), "black is 100 % K: {styles:?}");
+}

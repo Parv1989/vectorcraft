@@ -390,6 +390,12 @@ impl Session {
         cmd::dimension::conform(&mut doc);
         // A plane held by Automatic Plane Positioning when the file was saved is back in its place.
         vectorcraft_tools::distort::perspective::PerspectiveGrid::end_positioning(&mut doc);
+        // A CMYK document holds no RGB colors, as the reference app's: those a file or an importer
+        // brought (an RGB Image Trace, a default graphic style, art pasted in) open as CMYK, their
+        // neutrals on the black plate. Placed images keep their pixels.
+        if doc.color_mode == vectorcraft_doc::ColorMode::Cmyk {
+            cmd::colormgmt::set_color_mode(&mut doc, vectorcraft_doc::ColorMode::Cmyk, true, None, cmd::colormgmt::Grays::Black);
+        }
         self.reset_tool_for_doc_switch();
         let mut st = DocState::new(doc, path);
         st.history.limit = self.prefs.history_states as usize;

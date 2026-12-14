@@ -970,16 +970,16 @@ mod tests {
         assert_eq!(paints(&app, id).0, vectorcraft_color::Paint::solid(d.colors[2]));
     }
 
-    /// In a CMYK document Set Active Color keeps an RGB theme colour in RGB.
+    /// In a CMYK document Set Active Color stores an RGB theme colour as CMYK, as every colour there is.
     #[test]
-    fn set_active_color_keeps_the_model_in_a_cmyk_document() {
+    fn set_active_color_stores_cmyk_in_a_cmyk_document() {
         let mut app = app();
         app.run("file.documentColorMode", json!({"mode": "cmyk"})).unwrap();
         app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 30, "height": 20})).unwrap();
         let id = app.session.doc().unwrap().selection.objects[0];
         let d = five_colors(&mut app);
         set_active_color(&mut app, &d);
-        assert_eq!(paints(&app, id).0.color(), Some(d.colors[2]));
+        assert_eq!(paints(&app, id).0.color(), Some(crate::testing::stored_in_cmyk(d.colors[2])));
         assert!(matches!(d.colors[2], Color::Rgb { .. }));
     }
 
@@ -1024,9 +1024,10 @@ mod tests {
         assert_eq!((undo_len(&by_button), undo_len(&by_command)), (undo + 1, undo + 1));
     }
 
-    /// In a CMYK document the theme being made goes to Swatches with its colors in their own model.
+    /// In a CMYK document the theme being made (its colours RGB) goes to Swatches as CMYK, as every
+    /// colour there is.
     #[test]
-    fn the_theme_being_made_keeps_its_model_in_a_cmyk_document() {
+    fn the_theme_being_made_goes_to_swatches_as_cmyk_in_a_cmyk_document() {
         let mut app = app();
         app.run("file.documentColorMode", json!({"mode": "cmyk"})).unwrap();
         app.run("colorTheme.save", json!({"color": "#2266aa", "rule": "complementary", "name": "Harbor"})).unwrap();
@@ -1035,7 +1036,8 @@ mod tests {
         assert!(colors.iter().all(|c| matches!(c, Color::Rgb { .. })), "{colors:?}");
         add_draft_to_swatches(&mut app);
         let g = app.session.doc().unwrap().doc.swatch_groups.last().expect("the group");
-        assert_eq!(g.swatches.iter().filter_map(|w| w.paint.color()).collect::<Vec<_>>(), colors);
+        let stored: Vec<Color> = colors.iter().map(|c| crate::testing::stored_in_cmyk(*c)).collect();
+        assert_eq!(g.swatches.iter().filter_map(|w| w.paint.color()).collect::<Vec<_>>(), stored);
     }
 
     /// In Custom, a channel row's edit changes the selected color alone, in the mode's model, and the
@@ -1117,6 +1119,7 @@ mod tests {
         assert_eq!(themes(&app)[0].colors, colors, "saved in their models");
         add_draft_to_swatches(&mut app);
         let g = app.session.doc().unwrap().doc.swatch_groups.last().expect("the group");
-        assert_eq!(g.swatches.iter().filter_map(|w| w.paint.color()).collect::<Vec<_>>(), colors);
+        let stored: Vec<Color> = colors.iter().map(|c| crate::testing::stored_in_cmyk(*c)).collect();
+        assert_eq!(g.swatches.iter().filter_map(|w| w.paint.color()).collect::<Vec<_>>(), stored);
     }
 }
