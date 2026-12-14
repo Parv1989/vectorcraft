@@ -355,6 +355,18 @@ fn line_transform_fields_show_horizontal_vertical_and_diagonal_dimensions() {
     }
 }
 
+/// Several selected lines show the box around all of them, not the first line's own box.
+#[test]
+fn several_lines_show_the_box_around_all_of_them() {
+    let mut p = panel(new_app());
+    let first = p.app().run("shape.line", json!({"x1": 50, "y1": 50, "x2": 150, "y2": 50})).unwrap()["id"].as_u64().unwrap();
+    let second = p.app().run("shape.line", json!({"x1": 50, "y1": 120, "x2": 110, "y2": 120})).unwrap()["id"].as_u64().unwrap();
+    p.app().run("select.set", json!({"ids": [first, second]})).unwrap();
+    p.frame();
+    let h: f64 = p.value("Height").unwrap().trim_end_matches(" pt").parse().unwrap();
+    assert!(h >= 70.0 - 0.01, "the height spans both lines, not one horizontal line: {h}");
+}
+
 /// Width/Height edits scale the matching page-axis projection of a line.
 #[test]
 fn line_width_and_height_fields_resize_the_matching_axis() {

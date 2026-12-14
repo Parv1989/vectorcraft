@@ -348,21 +348,14 @@ fn pick_reference(app: &mut VectorcraftApp, row: &TransformRow) {
     }
 }
 
-/// Whether every selected object is a live line.
-fn only_live_lines_selected(app: &VectorcraftApp) -> bool {
-    let Some(st) = app.session.active() else { return false };
-    !st.selection.objects.is_empty()
-        && st.selection.objects.iter().all(|id| {
-            st.doc.node(*id).is_some_and(|n| matches!(&n.kind, NodeKind::Path { live: Some(l), .. } if matches!(**l, LiveShape::Line { .. })))
-        })
-}
-
-/// The Transform box for a live line follows its page-aligned bounds, as in Illustrator:
+/// The Transform box when the selection is one live line: its page-aligned bounds, as in Illustrator:
 /// horizontal lines have W=length/H=0, vertical lines W=0/H=length, and diagonals show
 /// their horizontal and vertical projections. A tiny hidden axis keeps BoxState non-degenerate.
+/// `None` for any other selection, several lines included, which use the selection's own box.
 fn live_line_transform_box(app: &VectorcraftApp, bx: &OrientedBox) -> Option<(BoxState, Rect)> {
     let st = app.session.active()?;
-    let id = *st.selection.objects.first()?;
+    let [id] = st.selection.objects.as_slice() else { return None };
+    let id = *id;
     let NodeKind::Path { live: Some(live), .. } = &st.doc.node(id)?.kind else { return None };
     let LiveShape::Line { a, b } = **live else { return None };
     let width = (b.x - a.x).abs();
@@ -429,7 +422,7 @@ fn set_object_bounds(app: &mut VectorcraftApp, source: TransformSource, row: &Tr
 /// reference point on the page. With nothing selected they are blank and disabled. `groups` picks the cells shown.
 pub(crate) fn object_fields(app: &mut VectorcraftApp, ui: &mut Ui, groups: TransformGroups) {
     let bx = app.selection_box();
-    let line_box = bx.as_ref().and_then(|b| only_live_lines_selected(app).then(|| live_line_transform_box(app, b)).flatten());
+    let line_box = bx.as_ref().and_then(|b| live_line_transform_box(app, b));
     let state = line_box.as_ref().map(|(state, _)| *state).or_else(|| bx.as_ref().map(|b| box_state(app, b)));
     let start = line_box.map(|(_, start)| start).or_else(|| bx.map(|b| b.rect)).unwrap_or(Rect::ZERO);
     let out = fields(app, state, start, groups, false).show(ui);
@@ -440,7 +433,7 @@ pub(crate) fn object_fields(app: &mut VectorcraftApp, ui: &mut Ui, groups: Trans
 /// the modifiers of the Enter that applied a value.
 pub(crate) fn object_bar_fields(app: &mut VectorcraftApp, ui: &mut Ui) -> Option<TransformFieldsOutput> {
     let bx = app.selection_box()?;
-    let line_box = only_live_lines_selected(app).then(|| live_line_transform_box(app, &bx)).flatten();
+    let line_box = live_line_transform_box(app, &bx);
     let (state, start) = line_box.unwrap_or_else(|| (box_state(app, &bx), bx.rect));
     let out = fields(app, Some(state), start, panel_groups(), true).caption_press(LabelPress::Link).show(ui);
     apply_fields(app, &out, EditPath::Preview, set_object_bounds);
