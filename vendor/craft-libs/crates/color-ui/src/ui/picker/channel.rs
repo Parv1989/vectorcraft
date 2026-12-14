@@ -154,6 +154,9 @@ pub(crate) fn channel_slider<'a>(
     track: Option<(Vec<Srgba>, bool)>,
 ) -> SliderField<'a> {
     let field = SliderField::new(name, value, rule.range.clone()).step(rule.step);
+    // A channel with places (CMYK's tenths) shows them, as the picker's fields do; a percent field would otherwise
+    // round them away, and the same colour would read 58.8 % in the picker and 59 % here.
+    let field = if rule.decimals > 0 { field.typed_decimals(usize::from(rule.decimals)) } else { field };
     let field = match unit {
         ChannelUnit::None => field,
         ChannelUnit::Percent => field.unit_kind(UnitKind::Percent),
