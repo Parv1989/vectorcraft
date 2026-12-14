@@ -159,6 +159,25 @@ fn a_file_ready_while_a_dialog_is_open_waits_for_it_to_close() {
     assert_eq!(app.session.doc().unwrap().path.as_deref(), Some("/art/Second.vectorcraft"));
 }
 
+/// A docked panel shown from its icon (the Color panel's flyout) is no dialog: a file that finishes
+/// opening while it shows opens, instead of waiting until the flyout closes, which looked like a hang.
+#[test]
+fn a_file_ready_while_a_panel_flyout_shows_opens() {
+    let mut app = crate::testing::windowed(VectorcraftApp::new(Session::new(), Services::default()));
+    let ctx = app.ui_ctx.clone().expect("a window context");
+    app.run("file.new", json!({"width": 100, "height": 80})).unwrap();
+    app.run("window.panel", json!({"panel": "color"})).unwrap();
+    for _ in 0..3 {
+        crate::testing::app_frame(&mut app, &ctx, egui::RawInput::default());
+    }
+    assert_eq!(app.ui.open_panel.as_deref(), Some("color"), "the flyout shows");
+    assert!(app.any_dialog_open(), "the flyout is a popup on top");
+    start(&mut app, "/art/Second.vectorcraft", vectorcraft_format::save(&vectorcraft_doc::Document::new(120.0, 80.0), false));
+    open_ready(&mut app);
+    assert!(app.opening.pending.is_empty(), "the file does not wait for the flyout");
+    assert_eq!(app.session.doc().unwrap().path.as_deref(), Some("/art/Second.vectorcraft"));
+}
+
 /// A file that finishes opening while an object is being dragged waits for the drag to end, so
 /// the drag is not canceled.
 #[test]

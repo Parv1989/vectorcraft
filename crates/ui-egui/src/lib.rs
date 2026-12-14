@@ -380,6 +380,16 @@ impl VectorcraftApp {
             || self.dialogs().is_some_and(|d| d.with(|h| h.shows_modal()))
     }
 
+    /// Is a modal dialog or overlay open, whose OK acts on the active document? A popup (a docked
+    /// panel's flyout, a menu, a popover) is not one: a file that finished opening or placing waits
+    /// for a modal dialog to close, but not for a panel shown from its icon, which only follows the
+    /// active document (before, a file opened with the Color panel's flyout showing waited until
+    /// the flyout closed, which looked like a hang).
+    pub(crate) fn modal_open(&self) -> bool {
+        self.ui_ctx.as_ref().is_some_and(|ctx| overlay::any_open(ctx, OpenFilter::Modal))
+            || self.dialogs().is_some_and(|d| d.with(|h| h.shows_modal()))
+    }
+
     /// The background job service: the one the window's host installed, the app's own host (the one
     /// it gives the window) until the window has installed it, or, before the app has a window (unit
     /// tests, the CLI), the platform's default: a worker thread per job, in line on the web.
