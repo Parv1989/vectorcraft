@@ -429,3 +429,66 @@ fn the_wells_show_a_gradient_and_none_as_the_tools_proxy_does() {
         assert!(color.shows_value(well), "the Color panel shows a well that reads as {well:?}");
     }
 }
+
+/// How far apart two colours look: the largest difference of their sRGB channels.
+fn apart(a: Srgba, b: Srgba) -> f32 {
+    (a.r - b.r).abs().max((a.g - b.g).abs()).max((a.b - b.b).abs())
+}
+
+/// The C, M, Y and K rows here and in the Color Picker convert as the art draws, so a CMYK colour's
+/// own inks give back the colour the art shows and stay on the rows (100 % K, not a rich black read
+/// back from its RGB), and the inks read from an RGB colour draw as that colour.
+#[test]
+fn the_cmyk_rows_keep_a_colours_own_inks() {
+    for c in [Color::cmyk(0.0, 0.0, 0.0, 1.0), Color::cmyk(0.0, 0.88, 0.85, 0.07), Color::cmyk(0.66, 0.0, 0.92, 0.0)] {
+        assert!(WorkingCmyk.to_srgb(&model_values(&c).values).same_rgb8(srgba(&c)), "{c:?} keeps its inks");
+    }
+    let green = srgba(&Color::rgb(0.2, 0.6, 0.3));
+    let inks = WorkingCmyk.from_srgb(green);
+    assert!(apart(WorkingCmyk.to_srgb(&inks.values), green) < 0.02, "{inks:?} draws as the colour read");
+}
+
+/// A click on the spectrum or a recent colour reports only its sRGB: while the CMYK sliders show it
+/// gives a CMYK colour that looks the same, so the panel stays on CMYK instead of turning RGB.
+#[test]
+fn a_spectrum_pick_in_cmyk_stays_cmyk_and_looks_the_same() {
+    let mut app = app();
+    app.run("paint.setFill", json!({"color": {"c": 0, "m": 50, "y": 100, "k": 0}, "keepModel": true})).unwrap();
+    app.session.fill_active = true;
+    assert_eq!(shown_mode(&app), Some(ColorPanelMode::CmykSliders));
+    let orange = Srgba::rgb(0.95, 0.56, 0.15);
+    let tgt = target_now(&app);
+    let picked = picked_color(&PickedColor::rgb(orange), pick_mode(&app, &tgt), &[]);
+    assert!(matches!(picked, Color::Cmyk { .. }), "{picked:?}");
+    assert!(apart(srgba(&picked), orange) < 0.02, "the CMYK pick looks as clicked: {picked:?}");
+    apply(&mut app, &tgt, picked, Live::Released, false);
+    assert_eq!(shown_mode(&app), Some(ColorPanelMode::CmykSliders), "the panel stays on CMYK");
+    assert!(matches!(picked_color(&PickedColor::rgb(orange), ColorPanelMode::RgbSliders, &[]), Color::Rgb { .. }), "RGB rows pick RGB");
+}
+
+/// Switching an RGB colour to the CMYK sliders converts it through the colour settings, so it looks
+/// as it did, as near as the inks print it: far nearer than the profile-free formula's inks.
+#[test]
+fn switching_to_cmyk_keeps_the_look() {
+    let rgb = Color::rgb(0.93, 0.11, 0.14);
+    let cmyk = convert_to(ColorPanelMode::CmykSliders, &rgb);
+    assert!(matches!(cmyk, Color::Cmyk { .. }));
+    let [c, m, y, k] = rgb.to_cmyk();
+    let formula = Color::cmyk(c, m, y, k);
+    assert!(apart(srgba(&cmyk), srgba(&rgb)) * 2.0 < apart(srgba(&formula), srgba(&rgb)), "{cmyk:?}");
+}
+
+/// A click on a recent colour reports only the chip's sRGB: the panel takes the recent colour's own
+/// values, so a CMYK chip keeps its inks (100 % K, not the rich black its sRGB converts to), and in the
+/// CMYK rows an RGB chip becomes CMYK instead of turning the panel to RGB.
+#[test]
+fn a_recent_colour_keeps_its_own_inks_in_the_cmyk_rows() {
+    let black = Color::cmyk(0.0, 0.0, 0.0, 1.0);
+    let green = Color::rgb(0.52, 0.77, 0.27);
+    let recent = [green, black];
+    let chip = |c: &Color| PickedColor::rgb(srgba(c));
+    assert_eq!(picked_color(&chip(&black), ColorPanelMode::CmykSliders, &recent), black);
+    let picked = picked_color(&chip(&green), ColorPanelMode::CmykSliders, &recent);
+    assert!(matches!(picked, Color::Cmyk { .. }), "{picked:?}");
+    assert_eq!(picked_color(&chip(&green), ColorPanelMode::RgbSliders, &recent), green, "the RGB rows keep an RGB chip");
+}

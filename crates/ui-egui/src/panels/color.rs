@@ -14,11 +14,12 @@
 //! switches RGB between percent and 0 to 255 from the command palette or a keyboard shortcut.
 
 use craft::behavior::Mixed;
+use craft::cms::convert::CmykConverter;
 use craft::color_ui::ui::{
     ColorPanel, ColorPanelAction, ColorPanelCommand, ColorPanelLayout, ColorPanelMenu, ColorPanelMode, ColorPanelOutput, ColorPanelShown,
     ColorPanelState, Gamut, PairWell, PanelTarget, PickedColor, TintRow, Well,
 };
-use craft::color_ui::web_safe;
+use craft::color_ui::{CmykModel, web_safe};
 use craft::keymap::CommandRef;
 use craft::theme::{Channel, ColorModel, DefaultOn, MAX_CHANNELS, ModelValues, RgbModel, Srgba};
 use craft::ui::contract::{Bind, CommandSet};
@@ -129,6 +130,48 @@ impl ColorModel for WorkingRgb {
     }
 }
 
+/// CMYK through the active colour settings, 0 to 100 %: the C, M, Y and K rows of this panel and of
+/// the Color Picker convert as the art draws, so they show a colour's stored inks and agree with each
+/// other and with the hex field (the framework's own CMYK converts through a built-in profile).
+pub(crate) struct WorkingCmyk;
+
+impl ColorModel for WorkingCmyk {
+    fn id(&self) -> &'static str {
+        "cmyk"
+    }
+    fn name(&self) -> &'static str {
+        framework_cmyk().name()
+    }
+    fn channels(&self) -> &[Channel] {
+        framework_cmyk().channels()
+    }
+    fn from_srgb(&self, c: Srgba) -> ModelValues {
+        let cms = cms::active();
+        let [c, m, y, k] = cms.srgb_to_cmyk([c.r, c.g, c.b], cms.settings().intent);
+        model_values(&Color::cmyk(c, m, y, k))
+    }
+    fn to_srgb(&self, v: &[f32; MAX_CHANNELS]) -> Srgba {
+        srgba(&color_of_values(&ModelValues::new("cmyk", &v[..4])))
+    }
+    fn default_on(&self) -> DefaultOn {
+        framework_cmyk().default_on()
+    }
+}
+
+/// The framework's CMYK model, for the channels and names [`WorkingCmyk`] shares with it.
+fn framework_cmyk() -> &'static CmykModel {
+    static MODEL: std::sync::LazyLock<CmykModel> = std::sync::LazyLock::new(|| CmykModel::new(CmykConverter::coated().clone()));
+    &MODEL
+}
+
+/// `c`'s inks (0 to 1) through the active colour settings, as the art draws CMYK: a CMYK colour's
+/// own inks, any other colour converted so the inks look as it does. Every CMYK readout and
+/// conversion of the colour UI uses it, so they agree with the C, M, Y and K rows.
+pub(crate) fn cmyk_of(c: &Color) -> [f32; 4] {
+    let cms = cms::active();
+    cms.to_cmyk(c, cms.settings().intent)
+}
+
 /// The colour's values in its own model (working RGB 0 to 255, CMYK %, K %, Lab L*a*b*), which the
 /// framework's rows show and edit.
 pub fn model_values(c: &Color) -> ModelValues {
@@ -157,11 +200,30 @@ pub fn color_of_values(v: &ModelValues) -> Color {
     }
 }
 
-/// The colour a framework pick holds: its model values when it has them, else its sRGB.
-fn picked_color(p: &PickedColor) -> Color {
-    match &p.model {
-        Some(values) => color_of_values(values),
-        None => Color::rgb(p.color.r, p.color.g, p.color.b),
+/// The colour a framework pick holds: its model values when it has them. A pick that carries only its
+/// sRGB (a click on the spectrum or on a recent colour) takes the model of the rows `mode` shows, so a
+/// click there while the CMYK sliders show gives a CMYK colour, not an RGB one. A recent colour the
+/// pick shows (`recent`, as the chips draw them) is taken with its own values: a CMYK chip keeps its
+/// inks (100 % K stays 100 % K, not the rich black its sRGB converts to), and a chip in another model
+/// is converted from its own values.
+fn picked_color(p: &PickedColor, mode: ColorPanelMode, recent: &[Color]) -> Color {
+    if let Some(values) = &p.model {
+        return color_of_values(values);
+    }
+    let shown = recent.iter().find(|c| srgba(c).same_rgb8(p.color)).copied();
+    let color = shown.unwrap_or_else(|| Color::rgb(p.color.r, p.color.g, p.color.b));
+    match mode_model(mode) {
+        cms::Model::Rgb if shown.is_none() => color,
+        _ => convert_to(mode, &color),
+    }
+}
+
+/// The mode whose model a pick without model values takes ([`picked_color`]): the rows shown, and
+/// for the Tint row its swatch's own model.
+fn pick_mode(app: &VectorcraftApp, tgt: &Target) -> ColorPanelMode {
+    match shown(app, tgt) {
+        ColorPanelShown::Mode(mode) => mode,
+        _ => tgt.tint().map_or(ColorPanelMode::RgbSliders, |t| own_mode(&t.base)),
     }
 }
 
@@ -252,7 +314,7 @@ fn convert_to(mode: ColorPanelMode, c: &Color) -> Color {
             Color::gray((1.0 - (0.3 * r + 0.59 * g + 0.11 * b)).clamp(0.0, 1.0))
         }
         cms::Model::Cmyk => {
-            let [c0, m, y, k] = c.to_cmyk();
+            let [c0, m, y, k] = cmyk_of(c);
             Color::cmyk(c0, m, y, k)
         }
         cms::Model::Lab => {
@@ -446,10 +508,12 @@ pub(crate) fn target_now(app: &VectorcraftApp) -> Target {
 }
 
 fn apply_with(app: &mut VectorcraftApp, tgt: &Target, out: &ColorPanelOutput) {
+    let mode = pick_mode(app, tgt);
+    let recent = app.session.recent_colors.clone();
     for (which, event) in &out.edits {
         let behind = matches!(which, PanelTarget::Background);
         apply_event(app, event, &EditPath::Preview, &mut |app, picked: &PickedColor, phase| {
-            choose(app, tgt, picked_color(picked), phase, behind);
+            choose(app, tgt, picked_color(picked, mode, &recent), phase, behind);
         });
     }
     if let (Some(event), Some(tint)) = (&out.tint, tgt.tint()) {
@@ -568,8 +632,8 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
         .recent_payload(move |i| stored.get(i).copied())
         .gamut(printable)
         .working_rgb(&WorkingRgb)
+        .working_cmyk(&WorkingCmyk)
         .show(ui);
-    // PLAN: a click on a recent chip reports only its sRGB, so a CMYK recent colour paints as RGB; co.K18 needs the edit to name the chip.
     apply_with(app, &tgt, &out);
     let now = app.ui.color_panel.mode;
     // Shift-click on the spectrum cycles the mode inside the panel; the colour follows it here.

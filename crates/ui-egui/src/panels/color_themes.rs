@@ -228,7 +228,7 @@ fn model_of(mode: ColorPanelMode) -> &'static str {
 fn values_in(c: &Color, mode: ColorPanelMode) -> ModelValues {
     let rgb = || working_rgb(c).map(|v| v.clamp(0.0, 1.0));
     let values = match mode {
-        ColorPanelMode::CmykSliders => c.to_cmyk().map(|v| v * 100.0).to_vec(),
+        ColorPanelMode::CmykSliders => super::color::cmyk_of(c).map(|v| v * 100.0).to_vec(),
         ColorPanelMode::RgbSliders => rgb().map(|v| v * 255.0).to_vec(),
         ColorPanelMode::LabSliders => {
             let lab = c.to_lab();

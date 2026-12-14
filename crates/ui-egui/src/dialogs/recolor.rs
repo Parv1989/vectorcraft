@@ -2539,7 +2539,7 @@ fn channels(mode: ColorPanelMode) -> &'static [(&'static str, f64, f64, ChannelU
 fn values_in(mode: ColorPanelMode, c: &Color) -> Vec<f32> {
     match mode {
         ColorPanelMode::RgbSliders => working_rgb(c).iter().map(|v| (v * 255.0).clamp(0.0, 255.0)).collect(),
-        ColorPanelMode::CmykSliders => c.to_cmyk().iter().map(|v| v * 100.0).collect(),
+        ColorPanelMode::CmykSliders => crate::panels::color::cmyk_of(c).iter().map(|v| v * 100.0).collect(),
         ColorPanelMode::LabSliders => {
             let l = c.to_lab();
             vec![l.l, l.a, l.b]

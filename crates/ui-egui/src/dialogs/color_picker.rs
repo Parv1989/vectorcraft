@@ -30,7 +30,7 @@ use vectorcraft_engine::cmd::color_value;
 use vectorcraft_engine::cmd::swatchlib;
 
 use super::preview::LivePreview;
-use crate::panels::color::{WorkingRgb, color_of_values, gamut, model_values};
+use crate::panels::color::{WorkingCmyk, WorkingRgb, color_of_values, gamut, model_values};
 use crate::panels::swatches::{DOCUMENT_SWATCHES, colour_libraries};
 use crate::panels::{color_json, srgba};
 use crate::{VectorcraftApp, screen_color};
@@ -193,6 +193,7 @@ pub fn open(app: &mut VectorcraftApp, p: &Value) -> Result<Value, String> {
     .add_to_swatches(false)
     .gamut(gamut(app))
     .working_rgb(WorkingRgb)
+    .working_cmyk(WorkingCmyk)
     .swatch_view(swatch_view(app));
     if app.session.active().is_some_and(|s| s.doc.color_mode == ColorMode::Cmyk)
         && let Some(converter) = working_cmyk()
@@ -239,6 +240,7 @@ pub(crate) fn pump(app: &mut VectorcraftApp, ctx: &egui::Context) {
             .add_to_swatches(false)
             .gamut(gamut(app))
             .working_rgb(WorkingRgb)
+            .working_cmyk(WorkingCmyk)
             .swatch_view(swatch_view(app));
         let id = dialogs.with(|h| h.open_child(child, parent));
         // Over Recolor Artwork, the swatches view shows the library that Limit to Library limits to.

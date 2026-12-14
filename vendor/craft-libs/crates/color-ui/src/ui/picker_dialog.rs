@@ -241,6 +241,7 @@ pub struct ColorPickerDialog {
     add_to_swatches: bool,
     cmyk: Option<CmykConverter>,
     working_rgb: Option<Box<dyn ColorModel + Send + Sync>>,
+    working_cmyk: Option<Box<dyn ColorModel + Send + Sync>>,
     gamut: Option<Gamut<'static>>,
     swatches: Option<PickerSwatches>,
     eyedropper: bool,
@@ -397,6 +398,7 @@ impl ColorPickerDialog {
             add_to_swatches: true,
             cmyk: None,
             working_rgb: None,
+            working_cmyk: None,
             gamut: None,
             swatches: None,
             eyedropper: true,
@@ -511,6 +513,16 @@ impl ColorPickerDialog {
     #[must_use]
     pub fn working_rgb(mut self, model: impl ColorModel + Send + Sync + 'static) -> ColorPickerDialog {
         self.working_rgb = Some(Box::new(model));
+        self
+    }
+
+    /// The host's own CMYK colour model, whose channels replace the C, M, Y and K fields of the Full picker: they then
+    /// convert as the host draws its CMYK colours, so [`kept`](Self::kept) inks stay as given and the fields agree with
+    /// the host's colour panel. Its id must be `cmyk`. Without it the fields convert through [`cmyk`](Self::cmyk)'s
+    /// converter.
+    #[must_use]
+    pub fn working_cmyk(mut self, model: impl ColorModel + Send + Sync + 'static) -> ColorPickerDialog {
+        self.working_cmyk = Some(Box::new(model));
         self
     }
 
@@ -754,7 +766,7 @@ impl StackDialog for ColorPickerDialog {
         // Word's Colors dialog.
         let place = if full { ButtonPlace::Body } else { ButtonPlace::Side };
         let Self {
-            current, opening, compare, memory, screen_busy, sample, pending_screen, open, layout, standard, swatches: view, working_rgb, ..
+            current, opening, compare, memory, screen_busy, sample, pending_screen, open, layout, standard, swatches: view, working_rgb, working_cmyk, ..
         } = self;
         let working_rgb = working_rgb.as_deref().map(|model| model as &dyn ColorModel);
         let mut held: Mixed<PickedColor> = current.map_or(Mixed::Mixed, Mixed::Same);
@@ -787,7 +799,7 @@ impl StackDialog for ColorPickerDialog {
                     return;
                 }
                 let mut models = models_with(working_rgb, |on| on.full);
-                models.push(&cmyk);
+                models.push(working_cmyk.as_deref().map_or(&cmyk as &dyn ColorModel, |model| model as &dyn ColorModel));
                 let mut warnings = Vec::new();
                 if let Some(color) = color {
                     let rgb = [color.r, color.g, color.b];

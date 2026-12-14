@@ -53,13 +53,18 @@ fn solid(name: &str, hex: &str) -> Swatch {
 
 /// The default swatches of a document in colour `model`: [`base_swatches`] with their RGB colours
 /// (gradient stops too) as whole-percent CMYK in a CMYK document. Greys stay Gray.
+///
+/// The CMYK comes through the active colour settings, as an RGB colour put in a CMYK document does,
+/// so each swatch shows as the colour it is named for; a neutral (white, black) is black ink only.
 pub fn default_swatches(model: Model) -> (Vec<Swatch>, Vec<SwatchGroup>) {
     let (mut s, mut g) = base_swatches();
     if model == Model::Cmyk {
+        let cms = crate::cms::active();
+        let intent = cms.settings().intent;
         let cmyk = |c: &mut Color| {
-            if let Color::Rgb { .. } = c {
+            if let Color::Rgb { r, g, b } = *c {
                 let pct = |v: f32| (v.clamp(0.0, 1.0) * 100.0).round() / 100.0;
-                let [cc, m, y, k] = c.to_cmyk();
+                let [cc, m, y, k] = if r == g && g == b { [0.0, 0.0, 0.0, 1.0 - r] } else { cms.to_cmyk(c, intent) };
                 *c = Color::cmyk(pct(cc), pct(m), pct(y), pct(k));
             }
         };
@@ -182,6 +187,23 @@ mod tests {
         assert_eq!(white, Some(Color::cmyk(0.0, 0.0, 0.0, 0.0)));
         let black = s.iter().find(|w| w.name == "Black").and_then(|w| w.paint.color());
         assert_eq!(black, Some(Color::cmyk(0.0, 0.0, 0.0, 1.0)));
+    }
+
+    /// A CMYK document's default swatches show as the colours they are named for: their inks come
+    /// through the colour settings, as the art draws them, not from the profile-free formula.
+    #[test]
+    fn cmyk_defaults_look_like_their_rgb_colours() {
+        let (rgb, _) = default_swatches(Model::Rgb);
+        let (cmyk, _) = default_swatches(Model::Cmyk);
+        let apart = |a: [f32; 3], b: [f32; 3]| (0..3).map(|i| (a[i] - b[i]).abs()).fold(0.0, f32::max);
+        for name in ["Red", "Yellow", "Green", "Cyan", "Blue"] {
+            let color = |s: &[Swatch]| s.iter().find(|w| w.name == name).and_then(|w| w.paint.color());
+            let (Some(want), Some(got)) = (color(&rgb), color(&cmyk)) else { panic!("{name}") };
+            let [r, g, b] = want.to_rgb();
+            let [c, m, y, k] = Color::rgb(r, g, b).to_cmyk();
+            let formula = Color::cmyk(c, m, y, k).to_rgb();
+            assert!(apart(got.to_rgb(), want.to_rgb()) * 2.0 < apart(formula, want.to_rgb()), "{name}: {got:?} drifts from its colour");
+        }
     }
 
     #[test]

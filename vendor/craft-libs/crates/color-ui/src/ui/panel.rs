@@ -443,6 +443,7 @@ pub struct ColorPanel<'a> {
     colors: [Srgba; 2],
     cmyk: Option<&'a CmykConverter>,
     rgb: Option<&'a dyn ColorModel>,
+    cmyk_model: Option<&'a dyn ColorModel>,
     dynamic: bool,
     layout: ColorPanelLayout,
     wells: Option<([PairWell; 2], Bind<'a, Well>)>,
@@ -483,6 +484,7 @@ impl<'a> ColorPanel<'a> {
             colors,
             cmyk: None,
             rgb: None,
+            cmyk_model: None,
             dynamic: true,
             layout: ColorPanelLayout::default(),
             wells: None,
@@ -505,6 +507,14 @@ impl<'a> ColorPanel<'a> {
     /// their own numbers).
     pub fn working_rgb(mut self, model: &'a dyn ColorModel) -> Self {
         self.rgb = Some(model);
+        self
+    }
+
+    /// The host's own CMYK colour model, whose channels replace the C, M, Y and K rows: the sliders and their tracks then
+    /// convert as the host draws its CMYK colours, so the panel, the host's picker and the art agree. Its id must be
+    /// `cmyk`. Without it the rows convert through [`cmyk`](Self::cmyk)'s converter.
+    pub fn working_cmyk(mut self, model: &'a dyn ColorModel) -> Self {
+        self.cmyk_model = Some(model);
         self
     }
 
@@ -561,7 +571,7 @@ impl<'a> ColorPanel<'a> {
 
     /// Shows the panel and returns this pass's edits and requests.
     pub fn show(self, ui: &mut Ui) -> ColorPanelOutput {
-        let ColorPanel { state, colors, cmyk, rgb, dynamic, layout, wells, edited, shown: rows, recent, recent_setup, gamut } = self;
+        let ColorPanel { state, colors, cmyk, rgb, cmyk_model, dynamic, layout, wells, edited, shown: rows, recent, recent_setup, gamut } = self;
         let env = Env::of(ui);
         let (words, dialog) = (env.words::<ColorPanelWords>(), env.words::<ColorPickerDialogWords>());
         let mut held = Held::new(state);
@@ -591,6 +601,7 @@ impl<'a> ColorPanel<'a> {
                 colors,
                 converter,
                 rgb,
+                cmyk_model,
                 gamut: &gamut,
                 dynamic,
                 words: &words,
@@ -889,6 +900,8 @@ struct Body<'a> {
     converter: &'a CmykConverter,
     /// The model of the R, G and B rows: the host's working RGB, else sRGB.
     rgb: &'a dyn ColorModel,
+    /// The model of the C, M, Y and K rows when the host gave its own, else the converter's.
+    cmyk_model: Option<&'a dyn ColorModel>,
     gamut: &'a Gamut<'a>,
     dynamic: bool,
     words: &'a ColorPanelWords,
@@ -970,10 +983,14 @@ impl Body<'_> {
     /// shared columns.
     fn mode_rows(&mut self, ui: &mut Ui, mode: ColorPanelMode) {
         let rgb = self.rgb;
+        let cmyk_model = self.cmyk_model;
         FieldGroup::new(mode.label(self.words)).labels(LabelScheme::Inspector).gap(Gap::Tight).show(ui, |ui, _| match mode {
             ColorPanelMode::GrayscaleSlider => self.rows(ui, &GrayModel, false),
             ColorPanelMode::RgbSliders => self.rows(ui, rgb, false),
-            ColorPanelMode::CmykSliders => self.rows(ui, &CmykModel::new(self.converter.clone()), false),
+            ColorPanelMode::CmykSliders => match cmyk_model {
+                Some(model) => self.rows(ui, model, false),
+                None => self.rows(ui, &CmykModel::new(self.converter.clone()), false),
+            },
             ColorPanelMode::LabSliders => self.rows(ui, &LabModel, false),
             ColorPanelMode::WebColorSliders => self.rows(ui, rgb, true),
             _ => self.rows(ui, &HsbModel, false),
