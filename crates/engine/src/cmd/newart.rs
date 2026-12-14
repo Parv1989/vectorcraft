@@ -350,6 +350,8 @@ fn describe(s: &mut Session, _: &Value) -> Result<Value> {
 /// at full opacity, not linked to the style.
 pub(crate) fn reset(s: &mut Session) {
     s.paint = PaintDefaults::default();
+    // In a CMYK document the white fill and black stroke are CMYK white and 100 % K.
+    s.sync_front_paint_model();
     let style = s.doc().ok().and_then(|st| redefined_default_style(&st.doc)).cloned();
     if let Some(g) = style {
         let ap = if g.unit_box { g.appearance } else { unplace_all(g.appearance) };

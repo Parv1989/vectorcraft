@@ -518,13 +518,20 @@ fn traced_shape(shape: tr::TracedShape, xf: vectorcraft_geom::Affine) -> LiveSha
 }
 
 /// The gradient fill for a linear gradient the tracer found (in the image's pixels), placed in the
-/// document by `xf`.
-fn traced_gradient(g: &tr::TracedGradient, xf: vectorcraft_geom::Affine) -> Paint {
+/// document by `xf`, its stops in the document's color `model` ([`traced_color`]).
+fn traced_gradient(g: &tr::TracedGradient, xf: vectorcraft_geom::Affine, model: Option<vectorcraft_color::cms::Model>) -> Paint {
     use vectorcraft_color::{Gradient, GradientGeom, GradientKind, GradientPaint, GradientStop};
-    let stops = g.stops.iter().map(|&(at, c)| GradientStop::new(at as f32, Color::rgb8(c[0], c[1], c[2]))).collect();
+    let stops = g.stops.iter().map(|&(at, c)| GradientStop::new(at as f32, traced_color(c, model))).collect();
     let mut paint = GradientPaint::new(Gradient::new(GradientKind::Linear, stops));
     paint.geom = Some(GradientGeom { start: xf * g.start, end: xf * g.end, aspect: 1.0, focal: None });
     Paint::Gradient(Box::new(paint))
+}
+
+/// A color the tracer found (8-bit RGB) as the document stores a new color: in a CMYK document
+/// (`model`), CMYK through the color settings, as an RGB color put in it is, so the trace's art is
+/// in the document's color mode (before, it stayed RGB in a CMYK document).
+fn traced_color(c: [u8; 3], model: Option<vectorcraft_color::cms::Model>) -> Color {
+    crate::cmd::paint::stored_color(model, Color::rgb8(c[0], c[1], c[2]))
 }
 
 /// Auto Grouping: `nodes` (one per traced path, bottom-most first) with each path that has others
@@ -1115,11 +1122,12 @@ pub(super) fn trace_make(s: &mut Session, p: &Value, expand: bool) -> Result<Val
             hidden.visible = false;
             children.push(Arc::new(hidden));
         }
+        // The traced colors take the document's color mode; a library color keeps its own.
+        let model = (d.color_mode != vectorcraft_doc::ColorMode::Rgb).then(|| d.color_mode.model());
         let paint_of = |tp: &tr::TracedPath| {
-            let solid =
-                by_color.get(&tp.color).map_or_else(|| Paint::solid(Color::rgb8(tp.color[0], tp.color[1], tp.color[2])), |paint| (*paint).clone());
+            let solid = by_color.get(&tp.color).map_or_else(|| Paint::solid(traced_color(tp.color, model)), |paint| (*paint).clone());
             // Gradients: a path the tracer found to be a linear gradient is filled with it.
-            tp.gradient.as_ref().map_or(solid, |g| traced_gradient(g, xf))
+            tp.gradient.as_ref().map_or(solid, |g| traced_gradient(g, xf, model))
         };
         // Abutting: the seam fills, in a clip group of their own under every path, clipped to the
         // image's box within the traced paths' box: strokes, or on an image stretched more one

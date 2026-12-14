@@ -340,3 +340,28 @@ fn fill_line_gives_a_new_line_the_current_fill() {
     assert_ne!(s.paint.fill, Paint::None);
     assert!(s.execute("shape.line", &json!({"x1": 0, "y1": 0, "x2": 1, "y2": 1, "fill": "yes"})).is_err());
 }
+
+/// The defaults for new art take the color mode of the document in front: a new CMYK document's new
+/// art is CMYK white with a 100 % K stroke (not the RGB white and black the defaults start with), the
+/// reset defaults too, and back in an RGB document new art is RGB again.
+#[test]
+fn new_art_defaults_take_the_front_documents_color_mode() {
+    use vectorcraft_color::Color;
+    let paints = |s: &Session, id: NodeId| {
+        let n = node(s, id);
+        (n.appearance.fill_paint().color(), n.appearance.stroke_paint().color())
+    };
+    let mut s = session();
+    let rgb = rect(&mut s, 10.0);
+    assert_eq!(paints(&s, rgb), (Some(Color::rgb(1.0, 1.0, 1.0)), Some(Color::rgb(0.0, 0.0, 0.0))));
+    run(&mut s, "file.new", json!({"width": 400, "height": 300, "colorMode": "cmyk"}));
+    let cmyk = rect(&mut s, 10.0);
+    let cmyk_defaults = (Some(Color::cmyk(0.0, 0.0, 0.0, 0.0)), Some(Color::cmyk(0.0, 0.0, 0.0, 1.0)));
+    assert_eq!(paints(&s, cmyk), cmyk_defaults, "new art in a CMYK document is CMYK");
+    run(&mut s, "paint.default", json!({}));
+    let reset = rect(&mut s, 100.0);
+    assert_eq!(paints(&s, reset), cmyk_defaults, "the reset defaults are CMYK there too");
+    run(&mut s, "document.activate", json!({"index": 0}));
+    let back = rect(&mut s, 100.0);
+    assert_eq!(paints(&s, back), (Some(Color::rgb(1.0, 1.0, 1.0)), Some(Color::rgb(0.0, 0.0, 0.0))), "RGB again in the RGB document");
+}

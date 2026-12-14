@@ -9149,6 +9149,34 @@ fn image_trace_gradients_fills_with_a_gradient() {
     assert!(flat.len() > 1 && flat.iter().all(|n| matches!(n.appearance.fill_paint(), Paint::Solid { .. })));
 }
 
+/// In a CMYK document the traced colors are CMYK, flat fills and gradient stops alike, converted
+/// through the color settings as an RGB color put in the document is: the art is in the document's
+/// color mode and still looks as the image does.
+#[test]
+fn image_trace_in_a_cmyk_document_makes_cmyk_colors() {
+    let art = vectorcraft_trace::Raster::from_fn(100, 60, |x, _| {
+        let t = (f64::from(x) + 0.5) / 100.0;
+        [(20.0 + 200.0 * t) as u8, 160, (220.0 - 180.0 * t) as u8, 255]
+    });
+    for gradients in [false, true] {
+        let mut s = session();
+        s.execute("file.new", &json!({"width": 300, "height": 300, "colorMode": "cmyk"})).unwrap();
+        add_image(&mut s, &art, Affine::translate((50.0, 50.0)) * Affine::scale(2.0));
+        let r = s.execute("imageTrace.make", &json!({"preset": "6 Colors", "params": {"gradients": gradients}})).unwrap();
+        let paths = traced_paths(&node(&s, NodeId(r["id"].as_u64().unwrap())));
+        assert!(!paths.is_empty());
+        let colors: Vec<Color> = paths
+            .iter()
+            .flat_map(|n| match n.appearance.fill_paint() {
+                Paint::Solid { color, .. } => vec![color],
+                Paint::Gradient(g) => g.gradient.stops.iter().map(|st| st.color).collect(),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert!(colors.iter().all(|c| matches!(c, Color::Cmyk { .. })), "gradients {gradients}: {colors:?}");
+    }
+}
+
 /// A key inside `params` that isn't a setting is refused with the nearest setting, the image is
 /// left as it was, and the error names the command that was run.
 #[test]

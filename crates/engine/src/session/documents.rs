@@ -266,6 +266,7 @@ impl Session {
             if switched {
                 self.sync_front_composite_fonts();
                 self.sync_front_profiles();
+                self.sync_front_paint_model();
             }
             true
         } else {
@@ -280,6 +281,17 @@ impl Session {
     /// settings change.
     pub(crate) fn sync_front_profiles(&mut self) {
         cmd::colormgmt::use_front_profiles(self);
+    }
+
+    /// The defaults for new art in the color mode of the document now in front, after a new
+    /// document, an open, a switch or a close brought it there ([`cmd::default_paint_in_model`]):
+    /// in a CMYK document new art and the Color panel show CMYK instead of the RGB white and black the
+    /// defaults start with, and in an RGB document RGB. A color picked later in the other model on
+    /// purpose stays so until another document comes to the front.
+    pub(crate) fn sync_front_paint_model(&mut self) {
+        let Some(model) = self.active().map(|st| st.doc.color_mode.model()) else { return };
+        cmd::default_paint_in_model(&mut self.paint.fill, model);
+        cmd::default_paint_in_model(&mut self.paint.stroke, model);
     }
 
     /// Register the composite fonts of the document now in front ([`cmd::compositefonts::sync`]),
@@ -387,6 +399,7 @@ impl Session {
         self.active = Some(i);
         self.sync_opened_composite_fonts(i);
         self.sync_front_profiles();
+        self.sync_front_paint_model();
         if self.depth == 0
             && let Some(label) = self.explicit_undo_group.clone()
         {
@@ -514,6 +527,7 @@ impl Session {
         self.active = if self.docs.is_empty() { None } else { Some(index.min(self.docs.len() - 1)) };
         self.sync_front_composite_fonts();
         self.sync_front_profiles();
+        self.sync_front_paint_model();
         true
     }
 

@@ -629,6 +629,33 @@ pub(crate) fn stored_color(model: Option<vectorcraft_color::cms::Model>, c: Colo
     }
 }
 
+/// A default paint for new art (`paint`) in a document of color `model`: its neutral colors (white,
+/// black, a gray; a solid color or a gradient's stops, not linked to a swatch) take the document's
+/// model, as the defaults of the reference app do: in a CMYK document an RGB neutral is black ink only
+/// (white 0/0/0/0, black 100 % K), in an RGB document black ink only is that gray again, so the
+/// defaults go back and forth between documents unchanged. A color the user chose, and Gray and Lab
+/// colors, keep their model (`keepModel` is honoured across documents).
+pub(crate) fn default_paint_in_model(paint: &mut Paint, model: vectorcraft_color::cms::Model) {
+    use vectorcraft_color::cms::Model;
+    let convert = |c: Color| match (model, c) {
+        (Model::Cmyk, Color::Rgb { r, g, b }) if r == g && g == b => Color::cmyk(0.0, 0.0, 0.0, (1.0 - r).clamp(0.0, 1.0)),
+        (Model::Rgb, Color::Cmyk { c: cyan, m, y, k }) if cyan.max(m).max(y) <= 0.0 => {
+            let v = (1.0 - k).clamp(0.0, 1.0);
+            Color::rgb(v, v, v)
+        }
+        _ => c,
+    };
+    match paint {
+        Paint::Solid { color, swatch: None, .. } => *color = convert(*color),
+        Paint::Gradient(g) => {
+            for st in g.gradient.stops.iter_mut().filter(|st| st.swatch.is_none()) {
+                st.color = convert(st.color);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// A color given in `p` as the document stores it: an RGB color in a CMYK document (without
 /// `keepModel`) becomes CMYK through the color settings ([`stored_color`]).
 pub(crate) fn new_color(s: &Session, p: &Value, c: Color) -> Color {
