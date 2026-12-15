@@ -93,7 +93,8 @@ fn compound_clip_keeps_its_hole_and_release_gives_the_compound_back() {
     s.execute("object.clippingMask.release", &json!({})).unwrap();
     let d = &s.doc().unwrap().doc;
     let NodeKind::Group { children, clip: false } = &d.node(g).unwrap().kind else { panic!("a plain group") };
-    assert!(matches!(children[0].kind, NodeKind::Compound { .. }) && children[0].id == donut);
+    let top = children.last().unwrap();
+    assert!(matches!(top.kind, NodeKind::Compound { .. }) && top.id == donut, "the clipping path stays on top of the art");
     assert!(opaque(&render(&s), 50, 50), "nothing clips any more");
 }
 
@@ -281,4 +282,24 @@ fn arranging_inside_a_clip_group_keeps_the_clipping_path_at_the_bottom() {
     }
     send(&mut s, &[clip, a], "object.arrange.bringToFront");
     assert_eq!(child_ids(&s, g), [clip, b, a], "the art selected with it still moves");
+}
+
+/// Release Clipping Mask and Ungroup leave the clipping path over the art it clipped, where it
+/// was drawn, so a press on its outline picks the path and Delete takes the mask away.
+#[test]
+fn a_released_clipping_path_stays_over_the_art() {
+    for cmd in ["object.clippingMask.release", "object.ungroup"] {
+        let mut s = session();
+        let art = id_of(&s.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": 100, "height": 100})).unwrap());
+        let mask = id_of(&s.execute("shape.rectangle", &json!({"x": 20, "y": 20, "width": 50, "height": 50})).unwrap());
+        select(&mut s, &[art, mask]);
+        let g = id_of(&s.execute("object.clippingMask.make", &json!({})).unwrap());
+        select(&mut s, &[g]);
+        s.execute(cmd, &json!({})).unwrap();
+        let d = &s.doc().unwrap().doc;
+        let (pa, ia, _) = d.position(art).unwrap();
+        let (pm, im, _) = d.position(mask).unwrap();
+        assert_eq!(pa, pm, "{cmd}");
+        assert!(im > ia, "{cmd}: the clipping path is in front of the art");
+    }
 }

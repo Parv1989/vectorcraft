@@ -45,12 +45,13 @@ fn the_top_object_clips_the_layer_and_pressing_again_releases_it() {
     assert_eq!(hit(&s, 10.0, 10.0), None);
     rect(&mut s, 0.0, 80.0, 100.0, 20.0);
     assert!(!opaque(&render(&s), 50, 90), "new art is clipped");
-    // Again: released, the clipping path stays unpainted.
+    // Again: released, the clipping path stays unpainted, back on top of the art, where it was drawn.
     s.execute("select.none", &json!({})).unwrap();
     assert!(!toggle(&mut s));
     let l = layer(&s);
     assert!(!l.clips());
-    let c = &l.children().unwrap()[0];
+    let c = l.children().unwrap().last().unwrap();
+    assert_eq!(c.id, clip);
     assert!(c.appearance.fill_paint().is_none() && matches!(c.kind, NodeKind::Path { clipping: false, .. }));
     let r = render(&s);
     assert!(opaque(&r, 10, 10) && opaque(&r, 50, 90));

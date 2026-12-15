@@ -449,7 +449,8 @@ impl Build<'_> {
         }
         let (id, params) = (command.id.as_str(), &command.params);
         let (enabled, checked) = shown_state(self.app, id, params)?;
-        let mut state = CommandState::new().enabled(enabled).title(self.item_title(id, params, &item.label));
+        let title = self.item_title(id, params, &item.label);
+        let mut state = CommandState::new().enabled(enabled).title(title.clone());
         if let Some(on) = checked {
             state = state.checked(on);
         }
@@ -469,7 +470,14 @@ impl Build<'_> {
         }
         self.states.set(command.clone(), state);
         self.refs.push((command.clone(), item.label.clone(), checked.is_some()));
-        Some(self.decorate(item, id, params))
+        // The row shows its title, as the placeholder rows do: a recent file's name, "Undo Rectangle",
+        // Show or Hide, and the label in the UI language. The bar draws an item's own label, so a
+        // title only in its state left these rows on their catalog text ("Recent File", "Undo").
+        let mut item = self.decorate(item, id, params);
+        if title != item.label {
+            item.english = Some(std::mem::replace(&mut item.label, title));
+        }
+        Some(item)
     }
 
     /// The title a row shows: the Settings pages read `Page…`, the other rows their label as the

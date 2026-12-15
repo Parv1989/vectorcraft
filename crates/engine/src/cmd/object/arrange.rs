@@ -144,6 +144,11 @@ pub(super) fn ungroup(s: &mut Session, _: &Value) -> Result<Value> {
                 new_sel.push(c.id);
                 out.push(c);
             }
+            // A clip group keeps its clipping path first, drawn over the art: ungrouped, the path
+            // stays over the art.
+            if *clip && !out.is_empty() {
+                out.rotate_left(1);
+            }
             ungrouped.push((*id, out));
         }
         d.insert_beside(ungrouped, true)?;

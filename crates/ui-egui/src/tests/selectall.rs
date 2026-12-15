@@ -625,3 +625,33 @@ fn the_in_window_edit_menu_acts_on_the_field_it_was_opened_from() {
     menu(&mut a, select, "All");
     assert_eq!(a.selected(), 2);
 }
+
+/// Type turned a quarter turn takes typing: its caret lies flat on the screen, and the edit's text
+/// part over it still takes the keys (at 90° it had no height and typing went nowhere).
+#[test]
+fn type_turned_90_degrees_takes_typing() {
+    for angle in [90.0, 30.0] {
+        let mut a = App::new();
+        let made = a
+            .app
+            .session
+            .execute("text.create", &json!({"x": 100, "y": 100, "text": "Hello", "size": 24, "area": {"width": 200, "height": 100}}))
+            .unwrap();
+        let id = made["id"].as_u64().unwrap();
+        a.app.session.execute("object.rotate", &json!({"angle": angle})).unwrap();
+        a.app.select_tool("type");
+        let view = a.app.view_info();
+        let b = a.app.session.execute("document.inspect", &json!({})).unwrap()["layers"][0]["children"][0]["bounds"].clone();
+        let (x, y) = (b["x"].as_f64().unwrap() + b["width"].as_f64().unwrap() / 2.0, b["y"].as_f64().unwrap() + b["height"].as_f64().unwrap() / 2.0);
+        for kind in [PointerKind::Down, PointerKind::Up] {
+            a.app.session.pointer(&PointerEvent::new(kind, x, y), view).unwrap();
+        }
+        a.frame(vec![]);
+        a.frame(vec![Event::Text("Q".into())]);
+        let doc = a.app.session.execute("document.inspect", &json!({})).unwrap();
+        let t = &doc["layers"][0]["children"][0];
+        assert_eq!(t["id"].as_u64(), Some(id));
+        let text = t["text"].as_str().unwrap();
+        assert!(text.contains('Q') && text.len() > "Hello".len(), "{angle}°: {text}");
+    }
+}

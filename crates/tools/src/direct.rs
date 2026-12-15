@@ -591,11 +591,18 @@ fn hit_anchor(cx: &ToolContext, p: Point, tol: f64) -> Option<(NodeId, usize, us
         None
     };
 
+    // `owners` runs front to back: an object before the filled one is in front of the fill, which
+    // hides only what lies behind it. An unpainted path on top of art (a clipping path a release
+    // left, a guide-like outline) keeps its anchors, so a press on its corner takes that path, not
+    // the art under it, as the reference app's Direct Selection does.
+    let mut behind_fill = false;
     unselected.iter().copied().find_map(|id| {
-        if let Some(f) = &filter
-            && !f(id)
-        {
-            return None;
+        if let Some(f) = &filter {
+            if f(id) {
+                behind_fill = true;
+            } else if behind_fill {
+                return None;
+            }
         }
         let pd = cx.doc.node(id).and_then(editable_path)?;
         nearest_anchor(&pd, p, tol, None).map(|(si, ai, a)| (id, si, ai, a))

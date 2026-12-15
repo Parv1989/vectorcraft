@@ -2953,3 +2953,61 @@ fn select_behind_is_measured_once_for_a_point() {
     assert!(crate::select::selects_behind_at(&c, at));
     assert_eq!(MEASURED_PARTS.get() - before, 1, "measured for the first ask only");
 }
+
+/// An unpainted path in front of filled art (a clipping path that Release Clipping Mask left over
+/// an image) keeps its anchors: a Direct Selection press on its corner picks that anchor, not the
+/// art under it, so Delete then removes the path and the art stays. A fill hides only the anchors
+/// of what lies behind it.
+#[test]
+fn an_unpainted_path_in_front_of_a_fill_keeps_its_anchors() {
+    let mut d = vectorcraft_doc::Document::new(500.0, 500.0);
+    let l = d.layers[0].id;
+    let art = d.alloc_id();
+    let art_rect = vectorcraft_geom::shapes::rectangle(Rect::new(0.0, 0.0, 300.0, 300.0));
+    d.insert(Some(l), 0, vectorcraft_doc::Node::path(art, art_rect, vectorcraft_doc::Appearance::default_art())).unwrap();
+    let released = d.alloc_id();
+    let mask_rect = vectorcraft_geom::shapes::rectangle(Rect::new(100.0, 100.0, 200.0, 200.0));
+    let unpainted = vectorcraft_doc::Appearance::basic(vectorcraft_color::Paint::None, vectorcraft_color::Paint::None, 0.0);
+    d.insert(Some(l), 1, vectorcraft_doc::Node::path(released, mask_rect, unpainted)).unwrap();
+    let (s, p) = (Selection::default(), paint());
+    let c = cx(&d, &s, &p);
+    let picked = hit_anchor(&c, Point::new(100.0, 100.0), c.point_tol()).map(|(id, ..)| id);
+    assert_eq!(picked, Some(released), "the path in front, not the art behind it");
+    // An anchor of art behind a fill stays hidden: the art's own corner is outside the mask, and a
+    // path behind the fill is still not picked.
+    let behind = d.alloc_id();
+    let mut d2 = d.clone();
+    let hidden = vectorcraft_geom::shapes::rectangle(Rect::new(50.0, 50.0, 80.0, 80.0));
+    d2.insert(Some(l), 0, vectorcraft_doc::Node::path(behind, hidden, vectorcraft_doc::Appearance::default_art())).unwrap();
+    let c2 = cx(&d2, &s, &p);
+    assert_ne!(hit_anchor(&c2, Point::new(50.0, 50.0), c2.point_tol()).map(|(id, ..)| id), Some(behind), "behind the fill");
+}
+
+/// As the canvas leaves it after Release Clipping Mask: the art and the unpainted former clipping
+/// path in one group, the path in front. A Direct Selection press on the path's corner picks that
+/// corner, not the art.
+#[test]
+fn a_press_on_a_released_clipping_path_corner_picks_it() {
+    let mut d = vectorcraft_doc::Document::new(600.0, 600.0);
+    let l = d.layers[0].id;
+    let (art, released, group) = (d.alloc_id(), d.alloc_id(), d.alloc_id());
+    let art_node = vectorcraft_doc::Node::path(
+        art,
+        vectorcraft_geom::shapes::rectangle(Rect::new(100.0, 100.0, 400.0, 400.0)),
+        vectorcraft_doc::Appearance::default_art(),
+    );
+    let unpainted = vectorcraft_doc::Appearance::basic(vectorcraft_color::Paint::None, vectorcraft_color::Paint::None, 0.0);
+    let released_node = vectorcraft_doc::Node::path(released, vectorcraft_geom::shapes::rectangle(Rect::new(150.0, 150.0, 300.0, 300.0)), unpainted);
+    let g = vectorcraft_doc::Node::group(group, vec![std::sync::Arc::new(art_node), std::sync::Arc::new(released_node)]);
+    d.insert(Some(l), 0, g).unwrap();
+    let (s, p) = (Selection::default(), paint());
+    let c = cx(&d, &s, &p);
+    let acts = DirectSelectionTool::new(false).pointer(&c, &PointerEvent::new(PointerKind::Down, 150.0, 150.0));
+    let picked = acts.iter().find_map(|a| match a {
+        Action::Exec(cmd, params) if cmd == "select.anchors" || cmd == "select.set" => {
+            params.get("id").or_else(|| params["ids"].get(0)).and_then(|v| v.as_u64())
+        }
+        _ => None,
+    });
+    assert_eq!(picked, Some(released.0), "{acts:?}");
+}

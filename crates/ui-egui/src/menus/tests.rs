@@ -1719,3 +1719,30 @@ fn trim_view_greys_out_show_guides_and_show_grid() {
     app.run("view.guides", json!({})).unwrap();
     assert!(!app.ui.view.guides);
 }
+
+/// The bar draws each row's title, not its catalog text: File › Open Recent Files lists the files
+/// by name (not "Recent File") and Undo names the step it undoes.
+#[test]
+fn the_bar_rows_show_their_titles() {
+    let dir = std::env::temp_dir().join(format!("vc-menu-titles-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut app = VectorcraftApp::new(
+        vectorcraft_engine::Session::new(),
+        crate::Services {
+            read: Some(Box::new(|p: &str| std::fs::read(p).map_err(|e| e.to_string()))),
+            write: Some(Box::new(|p: &str, b: &[u8]| std::fs::write(p, b).map_err(|e| e.to_string()))),
+            ..Default::default()
+        },
+    );
+    app.run("file.new", json!({"width": 100, "height": 100})).unwrap();
+    let path = dir.join("Poster.vectorcraft");
+    app.run("file.saveAs", json!({"path": path.to_string_lossy()})).unwrap();
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 20, "height": 20})).unwrap();
+    let ctx = crate::testing::ui_context();
+    crate::menus::model::refresh(&mut app, &ctx);
+    let label = |id: &str| app.menus.bar.items().into_iter().find(|it| it.command.id == id).map(|it| it.label.clone());
+    assert_eq!(label("file.openRecent1").as_deref(), Some("Poster.vectorcraft"));
+    let undo = label("edit.undo").unwrap_or_default();
+    assert!(undo.starts_with("Undo ") && undo.len() > "Undo ".len(), "{undo}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

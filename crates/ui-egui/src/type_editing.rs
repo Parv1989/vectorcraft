@@ -495,7 +495,9 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut egui::Ui) -> Option<egui::
     let (a, b) = app.session.tool_ime_caret(view)?;
     let target = app.session.tool_ime_target(view)?;
     let canvas_view = app.canvas_view()?;
-    let caret = Rect::from_two_pos(canvas_view.to_screen(a), canvas_view.to_screen(b)).expand2(egui::vec2(1.0, 0.0));
+    // A caret turned a quarter turn (type rotated 90°) lies flat: the part grows both ways, so it
+    // never has no height and still takes the keys.
+    let caret = Rect::from_two_pos(canvas_view.to_screen(a), canvas_view.to_screen(b)).expand(1.0);
     let out =
         ui.scope_builder(egui::UiBuilder::new().max_rect(caret), |ui| TypeEditor::new(app, caret, ui.ctx().clone()).id_salt(target).show(ui)).inner;
     // Typing goes to the edit that starts, as a click on the part would take the keys.
