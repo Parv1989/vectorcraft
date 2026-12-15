@@ -236,12 +236,14 @@ fn color_panel_events_run_their_commands() {
     let tgt = target_now(&app);
     recolor(&mut app, &tgt, true, false);
     assert_eq!(stop_hexes(&app), ["#ffffff", "#00ffff"]);
-    // A mode change converts the colour.
+    // In this RGB document a mode change leaves the colour RGB (the document holds no CMYK colours)
+    // and the CMYK rows show it.
     app.run("paint.setFill", json!({"color": "#336699"})).unwrap();
     let tgt = target_now(&app);
     set_mode(&mut app, &tgt, ColorPanelMode::CmykSliders);
     assert_eq!(picked_mode(app.ui.color_panel.mode), Some(ColorPanelMode::CmykSliders));
-    assert!(matches!(crate::panels::current_paints(&app).0.color(), Some(Color::Cmyk { .. })), "CMYK converts the colour");
+    assert!(matches!(crate::panels::current_paints(&app).0.color(), Some(Color::Rgb { .. })), "the colour stays RGB");
+    assert_eq!(shown_mode(&app), Some(ColorPanelMode::CmykSliders));
     // A pick for the inactive proxy leaves the fill alone.
     let fill = paints_hex(&app).0;
     let tgt = target_now(&app);
@@ -294,15 +296,17 @@ fn ui_color_panel_picks_a_mode_as_the_menu_does() {
     assert_eq!(shown_mode(&app), Some(ColorPanelMode::HsbSliders));
     assert_eq!(app.ui.color_panel.mode, ColorPanelMode::HsbSliders);
     assert_eq!(paints_hex(&app).0, "#336699", "HSB keeps the RGB color");
+    // In this RGB document CMYK leaves the color RGB (the document holds no CMYK colors), with no
+    // undo step, and the CMYK rows show it.
+    let undo = app.session.doc().unwrap().history.undo.len();
     assert_eq!(app.run("ui.colorPanel", json!({"mode": "cmyk"})).unwrap()["shown"], "cmyk");
-    assert!(matches!(crate::panels::current_paints(&app).0.color(), Some(Color::Cmyk { .. })), "CMYK converts the color");
-    app.run("edit.undo", json!({})).unwrap();
-    assert!(matches!(crate::panels::current_paints(&app).0.color(), Some(Color::Rgb { .. })), "undo restores it");
+    assert!(matches!(crate::panels::current_paints(&app).0.color(), Some(Color::Rgb { .. })), "the color stays RGB");
     assert_eq!(paints_hex(&app).0, "#336699");
-    // `{}` reads the settings: CMYK stays picked, and the RGB fill shows in its own model.
+    assert_eq!(app.session.doc().unwrap().history.undo.len(), undo, "no undo step");
+    // `{}` reads the settings: CMYK stays picked, and its rows show the RGB fill.
     assert_eq!(
         app.run("ui.colorPanel", json!({})).unwrap(),
-        json!({"mode": "cmyk", "options": true, "recentColors": true, "rgbPercent": false, "shown": "rgb"})
+        json!({"mode": "cmyk", "options": true, "recentColors": true, "rgbPercent": false, "shown": "cmyk"})
     );
     // A tint of a global swatch shows Tint mode.
     app.run("swatch.new", json!({"name": "Ink", "color": {"c": 0, "m": 1, "y": 0, "k": 0}, "spot": true})).unwrap();
@@ -537,4 +541,24 @@ fn picking_rgb_rows_in_a_cmyk_document_keeps_the_colour_cmyk() {
         assert_eq!(crate::panels::current_paints(&app).0.color(), Some(before), "{mode:?}: the colour stays CMYK");
         assert_eq!(shown_mode(&app), Some(mode), "{mode:?}: the rows picked show");
     }
+}
+
+/// In an RGB document the CMYK rows store a colour as RGB, as every colour there is, keep showing the
+/// inks typed and stay on the CMYK rows.
+#[test]
+fn cmyk_rows_in_an_rgb_document_store_rgb_and_keep_the_inks_typed() {
+    let mut app = VectorcraftApp::new(Session::new(), Default::default());
+    app.run("file.new", json!({"width": 200, "height": 200})).unwrap();
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 50, "height": 50})).unwrap();
+    app.session.fill_active = true;
+    app.ui.color_panel.mode = ColorPanelMode::CmykSliders;
+    let typed = ModelValues::new("cmyk", &[47.0, 0.0, 100.0, 0.0]);
+    let pick = PickedColor::in_model(srgba(&Color::cmyk(0.47, 0.0, 1.0, 0.0)), typed);
+    let tgt = target_now(&app);
+    let stored = store_pick(&mut app, &pick, ColorPanelMode::CmykSliders, &[]);
+    assert!(matches!(stored, Color::Rgb { .. }), "stored as RGB: {stored:?}");
+    apply(&mut app, &tgt, stored, Live::Released, false);
+    assert_eq!(crate::panels::current_paints(&app).0.color(), Some(stored));
+    assert_eq!(shown_mode(&app), Some(ColorPanelMode::CmykSliders), "the CMYK rows stay");
+    assert_eq!(kept_for(&app, &stored), Some(typed), "the rows show the inks typed");
 }

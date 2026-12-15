@@ -229,10 +229,15 @@ fn open_set_hex_and_confirm_fills() {
     ok(&mut app, &ctx);
     assert_eq!(crate::panels::current_paints(&app).1.color().unwrap().to_hex(), "#3366cc");
     assert!(app.run("ui.colorPicker", json!({"color": "nope"})).is_err());
+    // A CMYK color OK'd in this RGB document is stored as RGB (the document holds no CMYK colors) and
+    // looks as the inks do.
+    let inks = Color::cmyk(0.0, 1.0, 1.0, 0.0);
     app.run("ui.colorPicker", json!({"stroke": false, "color": {"c": 0, "m": 100, "y": 100, "k": 0}})).unwrap();
     frame(&mut app, &ctx);
     ok(&mut app, &ctx);
-    assert_eq!(crate::panels::current_paints(&app).0.color(), Some(Color::cmyk(0.0, 1.0, 1.0, 0.0)));
+    let fill = crate::panels::current_paints(&app).0.color().expect("a fill");
+    assert!(matches!(fill, Color::Rgb { .. }), "{fill:?}");
+    assert_eq!(fill.to_hex(), inks.to_hex());
 }
 
 /// OK makes the picked fill or stroke color the Color Guide's base color; Cancel and an artboard's

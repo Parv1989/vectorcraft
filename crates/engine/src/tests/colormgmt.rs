@@ -1376,3 +1376,31 @@ fn a_cmyk_document_opens_its_rgb_colors_as_cmyk() {
     assert!(!styles.is_empty() && styles.iter().all(|c| !matches!(c, Color::Rgb { .. })), "{styles:?}");
     assert!(styles.contains(&Color::cmyk(0.0, 0.0, 0.0, 1.0)), "black is 100 % K: {styles:?}");
 }
+
+/// Art copied from a document of one color mode and pasted into one of the other takes the
+/// document's mode, as the reference app converts it silently: RGB art is CMYK in a CMYK document
+/// and CMYK art RGB in an RGB document, and both still look as they did.
+#[test]
+fn pasted_art_takes_the_documents_color_mode() {
+    let _g = GLOBAL.lock().unwrap_or_else(|e| e.into_inner());
+    let fill = |s: &Session| s.doc().unwrap().doc.node(s.doc().unwrap().selection.objects[0]).unwrap().appearance.fill_paint().color();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 40})).unwrap();
+    s.execute("paint.setFill", &json!({"color": "#3399cc"})).unwrap();
+    let rgb = fill(&s).unwrap();
+    assert!(matches!(rgb, Color::Rgb { .. }));
+    s.execute("edit.copy", &json!({})).unwrap();
+    s.execute("file.new", &json!({"width": 100, "height": 100, "colorMode": "cmyk"})).unwrap();
+    s.execute("edit.paste", &json!({})).unwrap();
+    let pasted = fill(&s).unwrap();
+    assert!(matches!(pasted, Color::Cmyk { .. }), "RGB art pasted into a CMYK document is CMYK: {pasted:?}");
+    let apart = |a: Color, b: Color| a.to_rgb().iter().zip(b.to_rgb()).map(|(x, y)| (x - y).abs()).fold(0.0, f32::max);
+    assert!(apart(pasted, rgb) < 0.05, "it looks as it did: {pasted:?}");
+    // Back: CMYK art pasted into an RGB document is RGB.
+    s.execute("paint.setFill", &json!({"color": {"c": 0, "m": 60, "y": 100, "k": 0}})).unwrap();
+    s.execute("edit.copy", &json!({})).unwrap();
+    s.execute("document.activate", &json!({"index": 0})).unwrap();
+    s.execute("edit.paste", &json!({})).unwrap();
+    assert!(matches!(fill(&s), Some(Color::Rgb { .. })), "CMYK art pasted into an RGB document is RGB: {:?}", fill(&s));
+}

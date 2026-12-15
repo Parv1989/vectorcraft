@@ -189,20 +189,39 @@ fn whole_percent(v: f32) -> f32 {
     (v.clamp(0.0, 1.0) * 100.0).round() / 100.0
 }
 
-/// `c` as the active document stores a colour: in a CMYK document an RGB colour is CMYK in whole
-/// percents ([`cmyk_of`]), as every colour of a CMYK document is; Gray, Lab and CMYK colours, and
-/// every colour of an RGB document, as they are. The panel and the Color Picker store through it.
+/// `c` as the active document stores a colour, in the document's colour mode as every colour of a
+/// document is in the reference app: in a CMYK document an RGB colour is CMYK in whole percents
+/// ([`cmyk_of`]), in an RGB document a CMYK colour is RGB in the working space; Gray and Lab colours,
+/// and colours already in the document's mode, as they are. The panel and the Color Picker store
+/// through it.
 pub(crate) fn document_color(app: &VectorcraftApp, c: Color) -> Color {
-    let cmyk_document = app.session.active().is_some_and(|st| st.doc.color_mode == vectorcraft_doc::ColorMode::Cmyk);
-    if cmyk_document && matches!(c, Color::Rgb { .. }) {
-        let [cy, m, y, k] = cmyk_of(&c);
-        return Color::cmyk(cy, m, y, k);
+    let Some(mode) = app.session.active().map(|st| st.doc.color_mode) else { return c };
+    match (mode, c) {
+        (vectorcraft_doc::ColorMode::Cmyk, Color::Rgb { .. }) => {
+            let [cy, m, y, k] = cmyk_of(&c);
+            Color::cmyk(cy, m, y, k)
+        }
+        (vectorcraft_doc::ColorMode::Rgb, Color::Cmyk { .. }) => {
+            let [r, g, b] = working_rgb(&c).map(|v| v.clamp(0.0, 1.0));
+            Color::rgb(r, g, b)
+        }
+        _ => c,
     }
-    c
 }
 
-/// The values typed in the RGB, HSB or Web Safe RGB rows for a colour the document stored as CMYK
-/// ([`document_color`]), with the colour stored: while the target still has that colour, the rows
+/// The model of the rows `values` were typed in: HSB and Web Safe RGB edit RGB colours.
+fn values_model(values: &ModelValues) -> cms::Model {
+    match values.model {
+        "cmyk" => cms::Model::Cmyk,
+        "gray" => cms::Model::Gray,
+        "lab" => cms::Model::Lab,
+        _ => cms::Model::Rgb,
+    }
+}
+
+/// The values typed in rows of the other model for a colour the document stored in its own
+/// ([`document_color`]): the RGB, HSB or Web Safe RGB rows in a CMYK document, the CMYK rows in an RGB
+/// one, with the colour stored: while the target still has that colour, the rows
 /// show the values as typed (an out-of-gamut green stays R 0 G 255 B 65) and the panel stays on
 /// those rows, as the reference app's does, instead of the stored colour's own CMYK.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -263,13 +282,13 @@ fn picked_color(p: &PickedColor, mode: ColorPanelMode, recent: &[Color]) -> Colo
 }
 
 /// The colour a pick of the panel stores ([`picked_color`], as the document takes it,
-/// [`document_color`]): in a CMYK document a pick in the RGB-family rows is stored as CMYK, and the
+/// [`document_color`]): a pick in rows of the other model is stored in the document's, and the
 /// values typed are kept for the rows ([`KeptValues`]).
 fn store_pick(app: &mut VectorcraftApp, picked: &PickedColor, mode: ColorPanelMode, recent: &[Color]) -> Color {
     let color = picked_color(picked, mode, recent);
     let stored = document_color(app, color);
     app.color_panel_kept = match picked.model {
-        Some(values) if stored != color && values.model != "cmyk" => Some(KeptValues { values, stored }),
+        Some(values) if stored != color => Some(KeptValues { values, stored }),
         _ => None,
     };
     stored
@@ -350,10 +369,10 @@ pub(crate) fn shown(app: &VectorcraftApp, tgt: &Target) -> ColorPanelShown {
     let defaults = app.session.active().is_none_or(|st| st.selection.subjects().is_empty());
     let mode = match (tgt.color(), stored) {
         (_, Some(m)) if defaults => m,
-        // A colour stored as CMYK from values typed in the RGB-family rows keeps those rows.
-        (Some(c), stored) => stored
-            .filter(|m| holds(*m, &c) || (mode_model(*m) == cms::Model::Rgb && kept_for(app, &c).is_some_and(|v| v.model != "cmyk")))
-            .unwrap_or_else(|| own_mode(&c)),
+        // A colour stored in the document's mode from values typed in rows of the other model keeps those rows.
+        (Some(c), stored) => {
+            stored.filter(|m| holds(*m, &c) || kept_for(app, &c).is_some_and(|v| values_model(&v) == mode_model(*m))).unwrap_or_else(|| own_mode(&c))
+        }
         (None, stored) => stored.unwrap_or(ColorPanelMode::RgbSliders),
     };
     ColorPanelShown::Mode(mode)

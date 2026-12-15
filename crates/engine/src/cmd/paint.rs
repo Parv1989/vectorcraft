@@ -611,21 +611,24 @@ pub(crate) fn check_keep_model(p: &Value, cmd: &str) -> Result<()> {
 
 /// The model RGB colours given in `p` are stored in: the document's in a CMYK document, `None` in an
 /// RGB one. A CMYK document holds no RGB colors, as the reference app's: an RGB color given there is
-/// stored as CMYK even with `keepModel` (the Color panel's RGB and HSB sliders, the Color Picker's RGB
+/// stored as CMYK even with `keepModel` (the Color panel's RGB and HSB rows, the Color Picker's RGB
 /// and hex fields), which still keeps a Gray, Lab or CMYK color as it is. A swatch color given with
-/// a `mode` of its own (the New Swatch dialog's color mode) is converted into that mode alone.
+/// a `mode` of its own (the New Swatch dialog's color mode) is converted into that mode alone. In an
+/// RGB document the commands keep CMYK colors as given (spot inks, registration and print work need
+/// them); the Color panel and the Color Picker store their CMYK picks as RGB there themselves.
 pub(super) fn new_color_model(s: &Session, p: &Value) -> Option<vectorcraft_color::cms::Model> {
     let mode = s.active()?.doc.color_mode;
     let own_mode = bool_or(p, "keepModel", false) && p.get("mode").is_some_and(|m| !m.is_null());
     (mode != vectorcraft_doc::ColorMode::Rgb && !own_mode).then(|| mode.model())
 }
 
-/// `c` in `model` ([`new_color_model`]) when it is an RGB color, converted through the color
-/// settings (the working spaces and their intent) as Document Color Mode converts it. Other colors
-/// are returned as given.
+/// `c` in `model` ([`new_color_model`]) when it is an RGB or CMYK color of the other model,
+/// converted through the color settings (the working spaces and their intent) as Document Color
+/// Mode converts it. Gray and Lab colors, and colors already in `model`, are returned as given.
 pub(crate) fn stored_color(model: Option<vectorcraft_color::cms::Model>, c: Color) -> Color {
+    use vectorcraft_color::cms::Model;
     match (c, model) {
-        (Color::Rgb { .. }, Some(m)) => {
+        (Color::Rgb { .. }, Some(m @ Model::Cmyk)) | (Color::Cmyk { .. }, Some(m @ Model::Rgb)) => {
             let cms = vectorcraft_color::cms::active();
             cms.convert(&c, m, cms.settings().intent)
         }
@@ -633,12 +636,12 @@ pub(crate) fn stored_color(model: Option<vectorcraft_color::cms::Model>, c: Colo
     }
 }
 
-/// A default paint for new art (`paint`) in a document of color `model`: its neutral colors (white,
-/// black, a gray; a solid color or a gradient's stops, not linked to a swatch) take the document's
-/// model, as the defaults of the reference app do: in a CMYK document an RGB neutral is black ink only
-/// (white 0/0/0/0, black 100 % K), in an RGB document black ink only is that gray again, so the
-/// defaults go back and forth between documents unchanged. A color the user chose, and Gray and Lab
-/// colors, keep their model (`keepModel` is honoured across documents).
+/// A default paint for new art (`paint`) in a document of color `model`: its colors (a solid color or
+/// a gradient's stops, not linked to a swatch) take the document's model, as every color of a
+/// document does in the reference app. A neutral (white, black, a gray) is black ink only in a CMYK
+/// document (white 0/0/0/0, black 100 % K) and that gray again in an RGB one, so the defaults go back
+/// and forth between documents unchanged; other colors convert through the color settings
+/// ([`stored_color`]). Gray and Lab colors keep their model.
 pub(crate) fn default_paint_in_model(paint: &mut Paint, model: vectorcraft_color::cms::Model) {
     use vectorcraft_color::cms::Model;
     let convert = |c: Color| match (model, c) {
@@ -647,7 +650,7 @@ pub(crate) fn default_paint_in_model(paint: &mut Paint, model: vectorcraft_color
             let v = (1.0 - k).clamp(0.0, 1.0);
             Color::rgb(v, v, v)
         }
-        _ => c,
+        _ => stored_color(Some(model), c),
     };
     match paint {
         Paint::Solid { color, swatch: None, .. } => *color = convert(*color),

@@ -392,7 +392,8 @@ impl Session {
         vectorcraft_tools::distort::perspective::PerspectiveGrid::end_positioning(&mut doc);
         // A CMYK document holds no RGB colors, as the reference app's: those a file or an importer
         // brought (an RGB Image Trace, a default graphic style, art pasted in) open as CMYK, their
-        // neutrals on the black plate. Placed images keep their pixels.
+        // neutrals on the black plate. Placed images keep their pixels. An RGB document keeps the CMYK
+        // colors it has (spot inks and registration are defined in CMYK).
         if doc.color_mode == vectorcraft_doc::ColorMode::Cmyk {
             cmd::colormgmt::set_color_mode(&mut doc, vectorcraft_doc::ColorMode::Cmyk, true, None, cmd::colormgmt::Grays::Black);
         }

@@ -792,9 +792,12 @@ fn a_redefined_default_graphic_style_in_a_profile_is_the_default_fill_and_stroke
     s.execute("file.new", &json!({"profile": "Mobile", "colorMode": "cmyk"})).unwrap();
     assert_eq!(s.doc().unwrap().doc.color_mode, ColorMode::Cmyk);
     assert_eq!(s.paint.fill, chosen);
-    // So does a document without a profile, and Default Fill and Stroke there gives white and 1 pt black.
+    // So does a document without a profile, in its RGB (every color of a document takes its mode),
+    // and Default Fill and Stroke there gives white and 1 pt black.
     s.execute("file.new", &json!({})).unwrap();
-    assert_eq!(s.paint.fill, chosen);
+    let cms = vectorcraft_color::cms::active();
+    let rgb = chosen.color().map(|c| cms.convert(&c, vectorcraft_color::cms::Model::Rgb, cms.settings().intent));
+    assert_eq!(s.paint.fill.color(), rgb);
     s.execute("paint.default", &json!({})).unwrap();
     assert_eq!(s.paint, vectorcraft_tools::PaintDefaults::default());
     let _ = std::fs::remove_dir_all(&dir);

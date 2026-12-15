@@ -1161,7 +1161,53 @@ pub(crate) fn paste_mismatches(clip: &super::clipboard::Clipboard, d: &vectorcra
 /// keeps the numbers. `boards`: as [`paste_mismatches`].
 /// → the converted clipboard (`None` when nothing converts; its resources paste as another
 /// document's) and a line for each mismatched model (`{model, clipboard, document, choice}`).
+///
+/// Then the colors of the other model take the document's color mode, as the reference app does
+/// silently: RGB art pasted or dragged into a CMYK document is CMYK there, CMYK art in an RGB
+/// document RGB ([`paste_in_document_mode`]).
 pub(crate) fn paste_profiles(
+    clip: &super::clipboard::Clipboard,
+    d: &vectorcraft_doc::Document,
+    choice: Option<PasteChoice>,
+    boards: bool,
+) -> (Option<super::clipboard::Clipboard>, Vec<Value>) {
+    let (profiled, report) = paste_profiles_kept(clip, d, choice, boards);
+    let moded = paste_in_document_mode(profiled.as_ref().unwrap_or(clip), d.color_mode);
+    (moded.or(profiled), report)
+}
+
+/// `clip` with its colors of the other model converted into document color `mode` through the
+/// color settings, as Document Color Mode converts them (Gray and Lab colors keep theirs); `None`
+/// when it has none.
+fn paste_in_document_mode(clip: &super::clipboard::Clipboard, mode: ColorMode) -> Option<super::clipboard::Clipboard> {
+    // Spot inks, global swatches (their tints follow them) and registration keep their definitions,
+    // as the reference app keeps them: only process colors take the document's mode.
+    let kept: Vec<Color> = clip
+        .swatches
+        .iter()
+        .filter(|w| w.spot || w.global || w.name == vectorcraft_color::swatch::REGISTRATION)
+        .filter_map(|w| w.paint.color())
+        .chain([Color::cmyk(1.0, 1.0, 1.0, 1.0)])
+        .collect();
+    let other = |c: &Color| matches!((mode, c), (ColorMode::Cmyk, Color::Rgb { .. }) | (ColorMode::Rgb, Color::Cmyk { .. })) && !kept.contains(c);
+    let found = std::cell::Cell::new(false);
+    let to_mode = mode_converter(mode, None, Grays::Profile);
+    let converted = clip.with_colors(&|c: &Color| {
+        if other(c) {
+            found.set(true);
+            to_mode(c)
+        } else {
+            *c
+        }
+    });
+    let mut converted = converted;
+    // Converted colors are not the source document's own (as [`paste_profiles_kept`] marks them).
+    converted.colors_converted = true;
+    found.get().then_some(converted)
+}
+
+/// [`paste_profiles`] without the document's color mode: the profile choice alone.
+fn paste_profiles_kept(
     clip: &super::clipboard::Clipboard,
     d: &vectorcraft_doc::Document,
     choice: Option<PasteChoice>,
