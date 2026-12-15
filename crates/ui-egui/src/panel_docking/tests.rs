@@ -1024,3 +1024,28 @@ fn a_docked_column_is_never_narrower_than_the_panel_minimum() {
     h.frames(3);
     assert!(body_width(&h, "Properties") >= PANEL_MIN_WIDTH - 0.5, "saved 100 pt wide: {}", body_width(&h, "Properties"));
 }
+
+/// A tab clicked in an open flyout (its group's active tab moved to another panel in the pass)
+/// switches the flyout to that panel, as the group's tabs do when docked; a flyout opened for a panel
+/// that is not its group's active tab stays as it is when no tab was clicked.
+#[test]
+fn a_tab_clicked_in_a_flyout_shows_its_panel() {
+    let mut app = VectorcraftApp::new(Session::new(), Default::default());
+    app.run("window.panel", json!({"panel": "color"})).unwrap();
+    assert_eq!(app.ui.open_panel.as_deref(), Some("color"));
+    let group = |app: &VectorcraftApp| {
+        let layout = layout_of(&app.ui);
+        let place = layout.place(&"color".to_string()).expect("the Color panel's group");
+        layout.group(&place).and_then(|g| g.active_panel()).cloned()
+    };
+    // The Color Guide tab clicked: its group shows it, and so does the flyout.
+    let before = group(&app);
+    apply(&mut app, None, vec![Action::activate("colorGuide".to_string())]).unwrap();
+    assert_eq!(group(&app).as_deref(), Some("colorGuide"));
+    follow_flyout_tab(&mut app, before.as_deref());
+    assert_eq!(app.ui.open_panel.as_deref(), Some("colorGuide"), "the flyout follows the tab");
+    // Opened for Color again with Color Guide still the group's active tab: no tab clicked, it stays.
+    app.ui.open_panel = Some("color".into());
+    follow_flyout_tab(&mut app, Some("colorGuide"));
+    assert_eq!(app.ui.open_panel.as_deref(), Some("color"));
+}

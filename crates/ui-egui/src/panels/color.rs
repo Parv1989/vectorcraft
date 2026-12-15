@@ -704,7 +704,9 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
     let (fill_well, fill_color) = well(tl!("Fill"), &fill, fill_mixed);
     let (stroke_well, stroke_color) = well(tl!("Stroke"), &stroke, stroke_mixed);
     let fill_active = app.session.fill_active;
-    let colors = if fill_active { [fill_color, stroke_color] } else { [stroke_color, fill_color] };
+    // The panel's colours and wells go fill first (its Foreground well) and stroke second
+    // (Background), whichever is active.
+    let colors = [fill_color, stroke_color];
     let active = if fill_active { Well::Primary } else { Well::Secondary };
     let edited = tgt.color().map(|c| PickedColor::in_model(srgba(&c), kept_for(app, &c).unwrap_or_else(|| model_values(&c))));
     let rows = shown(app, &tgt);
@@ -724,12 +726,33 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
         .working_rgb(&WorkingRgb)
         .working_cmyk(&WorkingCmyk)
         .show(ui);
+    let out = active_relative(out, fill_active);
     apply_with(app, &tgt, &out);
     let now = app.ui.color_panel.mode;
     // Shift-click on the spectrum cycles the mode inside the panel; the colour follows it here.
     if now != before.mode && picked_mode(now).is_some() {
         set_mode(app, &tgt, now);
     }
+}
+
+/// `out` with its targets made relative to the active proxy, as [`apply_with`] reads them
+/// (`Foreground` the active proxy, `Background` the other one, an Alt-click's): the panel names its
+/// wells, fill first, so while the stroke is active an edit of the stroke well (its `Background`) is
+/// for the active proxy. Before, such an edit went to the fill, and the stroke could not be recoloured
+/// from the panel.
+fn active_relative(mut out: ColorPanelOutput, fill_active: bool) -> ColorPanelOutput {
+    if fill_active {
+        return out;
+    }
+    let flip = |t: PanelTarget| match t {
+        PanelTarget::Foreground => PanelTarget::Background,
+        _ => PanelTarget::Foreground,
+    };
+    for (which, _) in &mut out.edits {
+        *which = flip(*which);
+    }
+    out.none = out.none.map(flip);
+    out
 }
 
 /// Carry out what the panel menu asked of the app.

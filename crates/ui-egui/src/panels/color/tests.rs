@@ -562,3 +562,24 @@ fn cmyk_rows_in_an_rgb_document_store_rgb_and_keep_the_inks_typed() {
     assert_eq!(shown_mode(&app), Some(ColorPanelMode::CmykSliders), "the CMYK rows stay");
     assert_eq!(kept_for(&app, &stored), Some(typed), "the rows show the inks typed");
 }
+
+/// While the stroke is the active proxy, a pick in the panel (here a click on the spectrum)
+/// recolours the stroke, not the fill. Before, the panel's stroke well read as the inactive proxy
+/// and the pick went to the fill.
+#[test]
+fn a_pick_with_the_stroke_active_recolours_the_stroke() {
+    let mut app = app();
+    app.run("paint.setFill", json!({"color": "#66bb44"})).unwrap();
+    app.run("paint.setStroke", json!({"color": "#ea2d2d"})).unwrap();
+    app.session.fill_active = false;
+    let fill_before = paints_hex(&app).0;
+    let app = std::rc::Rc::new(std::cell::RefCell::new(app));
+    let shared = std::rc::Rc::clone(&app);
+    let mut fx = craft::ui::testing::Fixture::new(move |ui| show(&mut shared.borrow_mut(), ui));
+    fx.room(egui::vec2(300.0, 400.0)).settle();
+    let ramp = fx.by_label("Color Ramp").expect("the spectrum");
+    fx.click(&ramp).settle();
+    let (fill, stroke) = paints_hex(&app.borrow());
+    assert_eq!(fill, fill_before, "the fill stays");
+    assert_ne!(stroke, "#ea2d2d", "the stroke takes the pick");
+}

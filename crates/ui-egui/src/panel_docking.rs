@@ -1328,6 +1328,8 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut egui::Ui, keeps_tools: boo
     let mut workspace = Arc::clone(&app.ui.dock_workspace);
     let revision = workspace.revision();
     let flyout_before = app.ui.open_panel.clone();
+    // The open flyout's group's active tab, which a tab clicked in the flyout changes.
+    let flyout_tab_before = flyout_before.as_ref().and_then(|panel| group_active(&app.ui, panel));
     let presenting = app.ui.screen_mode >= 3;
     // Shift+Tab, from its key, a menu or automation, closes a panel popped out of the icon column.
     let mut flyout = flyout_before.clone().filter(|_| !keeps_tools);
@@ -1386,6 +1388,7 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut egui::Ui, keeps_tools: boo
     {
         app.status(error);
     }
+    follow_flyout_tab(app, flyout_tab_before.as_deref());
     for event in &output.events {
         if matches!(event, DockEvent::ToggleAutoCollapse) {
             app.session.prefs.auto_collapse_icon_panels = !app.session.prefs.auto_collapse_icon_panels;
@@ -1409,6 +1412,26 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut egui::Ui, keeps_tools: boo
     app.dock_rt.columns = output.columns;
     app.dock_rt.windows = output.windows;
     settle(app);
+}
+
+/// The active tab of the group `panel` is in.
+fn group_active(ui: &UiState, panel: &String) -> Option<String> {
+    let layout = layout_of(ui);
+    let place = layout.place(panel)?;
+    layout.group(&place).and_then(|g| g.active_panel()).cloned()
+}
+
+/// A tab clicked in the open flyout makes its panel the one the flyout shows, as the group's tabs do
+/// when docked: when the pass moved the flyout's group's active tab (`before`) to another panel, the
+/// flyout follows it. Before, the group's active tab changed but the flyout stayed on the panel it
+/// was opened for, so the click seemed to do nothing. A flyout opened for a panel that is not its
+/// group's active tab stays as it is while no tab is clicked.
+fn follow_flyout_tab(app: &mut VectorcraftApp, before: Option<&str>) {
+    let Some(open) = app.ui.open_panel.clone() else { return };
+    let Some(active) = group_active(&app.ui, &open) else { return };
+    if active != open && Some(active.as_str()) != before && layout_of(&app.ui).opens_in_flyout(&active) {
+        app.ui.open_panel = Some(active);
+    }
 }
 
 /// Is a modal window open in this pass: a modal dialog, Preferences, Keyboard Shortcuts or a file
