@@ -298,6 +298,8 @@ pub(super) fn linked_pages(name: &str, bytes: &[u8], path: Option<&str>, o: &Loa
     // The file is hashed once for all its pages.
     let hash = link.hash.clone().unwrap_or_else(|| vectorcraft_doc::links::hash_bytes(bytes));
     let (mut warnings, mut cmyk_pages) = (Vec::<String>::new(), 0);
+    // The pages' spot inks, which join the document as spot swatches once its swatches are set.
+    let mut spots: Vec<(String, [f32; 4])> = vec![];
     // Each page as read, with its bleed (top, bottom, left, right). The pages are laid out once
     // the document's bleed is known.
     let mut read_pages = Vec::with_capacity(picked.len());
@@ -320,6 +322,7 @@ pub(super) fn linked_pages(name: &str, bytes: &[u8], path: Option<&str>, o: &Loa
             return Err(bad(C, format!("linkPages: `{file}` isn't a PDF or a PDF-compatible .ai file")));
         }
         cmyk_pages += usize::from(s.color_mode == ColorMode::Cmyk);
+        spots.extend(s.spots.iter().filter(|(n, _)| !spots.iter().any(|(m, _)| m == n)).cloned().collect::<Vec<_>>());
         // The document's bleed is the widest of the pages' on each side.
         let sides = bleed.unwrap_or_default();
         for (side, b) in doc.setup.bleed.iter_mut().zip(sides) {
@@ -362,6 +365,7 @@ pub(super) fn linked_pages(name: &str, bytes: &[u8], path: Option<&str>, o: &Loa
         let (swatches, groups) = vectorcraft_color::default_swatches(ColorMode::Cmyk.model());
         (doc.swatches, doc.swatch_groups) = (swatches.into(), groups.into());
     }
+    super::super::place::dcs::add_spot_swatches(&mut doc, &spots);
     if let Some(mode) = o.color_mode.filter(|m| *m != doc.color_mode) {
         super::super::colormgmt::set_color_mode(&mut doc, mode, true, None, o.grays);
     }

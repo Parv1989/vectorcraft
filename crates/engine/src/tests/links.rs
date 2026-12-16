@@ -3075,3 +3075,34 @@ fn relink_renames_an_image_named_after_its_file() {
     s.execute("links.relink", &json!({"ids": [id.0], "path": first})).unwrap();
     assert_eq!(name(&s, id).as_deref(), Some("Logo"));
 }
+
+/// A PDF placed linked, or opened with its pages as links, brings its spot inks: they join the
+/// document as spot swatches, so the Swatches panel and Separations Preview list their plates, as
+/// the file's art prints on them. Before, a linked page's inks were missing from both.
+#[test]
+fn a_linked_pdf_brings_its_spot_inks() {
+    let dir = Folder::new("pdfspots");
+    let pdf = dir.file("cover.pdf");
+    {
+        let mut src = Session::new();
+        src.execute("file.new", &json!({"width": 200, "height": 200, "colorMode": "cmyk"})).unwrap();
+        src.execute("swatch.new", &json!({"name": "Varnish UV", "color": {"c": 10, "m": 0, "y": 0, "k": 30}, "spot": true})).unwrap();
+        let r = src.execute("shape.rectangle", &json!({"x": 20, "y": 20, "width": 100, "height": 100})).unwrap()["id"].clone();
+        src.execute("paint.setFill", &json!({"ids": [r], "swatch": "Varnish UV"})).unwrap();
+        let data = src.execute("document.export", &json!({"format": "pdf"})).unwrap()["dataBase64"].as_str().unwrap().to_string();
+        write(&pdf, &vectorcraft_format::base64_decode(&data).unwrap());
+    }
+    let has_plate = |s: &Session| {
+        let d = &s.doc().unwrap().doc;
+        d.swatch("Varnish UV").is_some_and(|w| w.spot) && vectorcraft_doc::inks::plates(d).iter().any(|p| p.spot && p.name == "Varnish UV")
+    };
+    let mut s = session();
+    place(&mut s, &pdf);
+    assert!(has_plate(&s), "placed linked");
+    let mut o = Session::new();
+    o.execute("document.open", &json!({"path": pdf, "linkPages": true})).unwrap();
+    let placed =
+        o.doc().unwrap().doc.layers.iter().any(|l| l.children().is_some_and(|c| c.iter().any(|n| matches!(n.kind, NodeKind::PlacedDocument(_)))));
+    assert!(placed, "the page opened as a link");
+    assert!(has_plate(&o), "opened as links");
+}

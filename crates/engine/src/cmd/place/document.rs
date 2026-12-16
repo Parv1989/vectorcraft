@@ -273,6 +273,10 @@ pub(crate) struct Source {
     pub color_mode: ColorMode,
     /// [`DocumentArt::editing_data`].
     pub editing_data: bool,
+    /// The spot inks the art prints with (name, process equivalent C, M, Y, K 0..1): placed, they
+    /// join the document as spot swatches, so its Swatches and Separations Preview list their
+    /// plates, as the file's inks print on them.
+    pub spots: Vec<(String, [f32; 4])>,
 }
 
 /// The VectorCraft document `name` (`bytes`, from `path` when there is one) read for showing
@@ -354,9 +358,10 @@ fn read_source(
     let art = group(a.nodes, a.clip);
     blob.proxy = preview(&a.doc, &art, a.frame).map(Arc::new);
     let (color_mode, editing_data) = (a.doc.color_mode, a.editing_data);
+    let spots = spot_inks(&a.doc);
     // Drawing it needn't read it again.
     vectorcraft_doc::placed_document::prime(&shown, blob.bytes.clone(), (a.doc, art, a.frame));
-    let s = Source { blob, key, page_box, frame: a.frame, warnings: a.warnings, color_mode, editing_data };
+    let s = Source { blob, key, page_box, frame: a.frame, warnings: a.warnings, color_mode, editing_data, spots };
     if !confined {
         let mut m = lock_memo();
         if m.len() >= MEMO_SIZE {
@@ -429,6 +434,26 @@ fn preview(doc: &Document, art: &Node, frame: Rect) -> Option<Vec<u8>> {
 /// `s` stored in `d` (objects showing the same thing share one blob).
 pub(crate) fn store(d: &mut Document, s: &Source) {
     d.images.entry(s.key.clone()).or_insert_with(|| s.blob.clone());
+    super::dcs::add_spot_swatches(d, &s.spots);
+}
+
+/// The spot inks of `doc`'s plates ([`vectorcraft_doc::inks::plates`]), each with its process
+/// equivalent in CMYK.
+fn spot_inks(doc: &Document) -> Vec<(String, [f32; 4])> {
+    let cms = vectorcraft_color::cms::active();
+    let intent = cms.settings().intent;
+    vectorcraft_doc::inks::plates(doc)
+        .into_iter()
+        .filter(|p| p.spot)
+        .filter_map(|p| {
+            let color = doc.swatch(&p.name)?.paint.color()?;
+            let cmyk = match color {
+                vectorcraft_color::Color::Cmyk { c, m, y, k } => [c, m, y, k],
+                other => cms.to_cmyk(&other, intent),
+            };
+            Some((p.name, cmyk))
+        })
+        .collect()
 }
 
 /// A new placed document of `d` showing `s` at 100%, where its art lies in the file.
