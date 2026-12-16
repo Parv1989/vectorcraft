@@ -303,3 +303,32 @@ fn a_released_clipping_path_stays_over_the_art() {
         assert!(im > ia, "{cmd}: the clipping path is in front of the art");
     }
 }
+
+/// Deleting a clip group's clipping path, whole or by an anchor and then the rest of it (Direct
+/// Selection, Delete twice), stops the group clipping: all its art shows. Kept clipping, its next
+/// object took the clipping path's place and hid the art outside it.
+#[test]
+fn deleting_a_clipping_path_shows_the_art_it_clipped() {
+    for by_anchor in [false, true] {
+        let mut s = session();
+        let rect = |s: &mut Session, x: f64, w: f64| id_of(&s.execute("shape.rectangle", &json!({"x": x, "y": x, "width": w, "height": w})).unwrap());
+        let (near, far) = (rect(&mut s, 10.0, 30.0), rect(&mut s, 60.0, 30.0));
+        let mask = rect(&mut s, 0.0, 100.0);
+        select(&mut s, &[near, far, mask]);
+        let g = id_of(&s.execute("object.clippingMask.make", &json!({})).unwrap());
+        assert!(opaque(&render(&s), 75, 75), "the mask shows both");
+        if by_anchor {
+            s.execute("select.anchors", &json!({"id": mask.0, "anchors": [[0, 0]], "mode": "set"})).unwrap();
+            s.execute("edit.clear", &json!({})).unwrap();
+            s.execute("edit.clear", &json!({})).unwrap();
+        } else {
+            select(&mut s, &[mask]);
+            s.execute("edit.clear", &json!({})).unwrap();
+        }
+        let d = &s.doc().unwrap().doc;
+        assert!(d.node(mask).is_none(), "by anchor: {by_anchor}");
+        assert!(!d.node(g).unwrap().clips(), "by anchor: {by_anchor}: the group stops clipping");
+        let r = render(&s);
+        assert!(opaque(&r, 20, 20) && opaque(&r, 75, 75), "by anchor: {by_anchor}: both objects show");
+    }
+}

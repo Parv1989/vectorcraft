@@ -181,6 +181,30 @@ pub(in super::super) fn release_clip(d: &mut Document, id: NodeId) {
     }
 }
 
+/// The clip groups and clipping layers among `ids`' parents whose clipping path is one of `ids`,
+/// each with that path: what [`unclip_bereft`] checks after a delete.
+pub(in super::super) fn clipped_by(d: &Document, ids: impl IntoIterator<Item = NodeId>) -> Vec<(NodeId, NodeId)> {
+    ids.into_iter()
+        .filter_map(|id| match d.position(id)? {
+            (Some(parent), 0, _) if d.node(parent).is_some_and(Node::clips) => Some((parent, id)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Each clip group or clipping layer of `held` ([`clipped_by`]) whose clipping path is gone stops
+/// clipping: its art shows whole, as when the reference app deletes a clipping path. Kept, its
+/// next object would clip the rest.
+pub(in super::super) fn unclip_bereft(d: &mut Document, held: &[(NodeId, NodeId)]) {
+    for (group, path) in held {
+        if d.node(*path).is_none()
+            && let Some(n) = d.node_mut(*group).filter(|n| n.clips())
+        {
+            n.set_clips(false);
+        }
+    }
+}
+
 pub(super) fn clip_make(s: &mut Session, _: &Value) -> Result<Value> {
     let ids = selected_roots(s)?;
     let Some(&top) = ids.last() else { return Err(EngineError::Other("nothing selected".into())) };

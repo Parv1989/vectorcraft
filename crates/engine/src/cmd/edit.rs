@@ -1271,7 +1271,9 @@ fn clear(s: &mut Session, p: &Value) -> Result<Value> {
         } else {
             ids.iter().filter_map(|id| d.parent_of(*id).filter(|p| matches!(d.node(*p).map(|n| &n.kind), Some(NodeKind::Compound { .. })))).collect()
         };
+        let clipped = super::object::clipped_by(d, ids.iter().copied());
         d.remove_many(&ids)?;
+        super::object::unclip_bereft(d, &clipped);
         for p in parents {
             if d.node(p).is_some_and(|n| n.children().is_some_and(|c| c.is_empty())) {
                 d.remove(p)?;

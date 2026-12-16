@@ -1756,6 +1756,8 @@ pub(crate) fn delete_anchors_joined(s: &mut Session, p: &Value, keep_joined: boo
                 .filter_map(|id| d.parent_of(*id).filter(|p| matches!(d.node(*p).map(|n| &n.kind), Some(NodeKind::Compound { .. }))))
                 .collect()
         };
+        // The clipping paths among the paths deleted or cut: a clip group whose path goes stops clipping.
+        let clipped = super::object::clipped_by(d, whole_ids.iter().chain(sel.keys()).copied());
         if !whole_ids.is_empty() {
             d.remove_many(&whole_ids)?;
         }
@@ -1822,6 +1824,7 @@ pub(crate) fn delete_anchors_joined(s: &mut Session, p: &Value, keep_joined: boo
             }
         }
         emptied.finish(d)?;
+        super::object::unclip_bereft(d, &clipped);
         for p in compounds {
             if d.node(p).is_some_and(|n| n.children().is_some_and(|c| c.is_empty())) {
                 d.remove(p)?;
