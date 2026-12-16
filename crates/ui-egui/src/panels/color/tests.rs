@@ -583,3 +583,23 @@ fn a_pick_with_the_stroke_active_recolours_the_stroke() {
     assert_eq!(fill, fill_before, "the fill stays");
     assert_ne!(stroke, "#ea2d2d", "the stroke takes the pick");
 }
+
+/// While the CMYK rows show, the Black well sets the black ink alone (0, 0, 0, 100) and the White
+/// well no ink, as a press prints them; before, they gave the inks the profile reads from sRGB
+/// black (a rich black of all four inks). With the RGB rows they set RGB black and white.
+#[test]
+fn the_black_and_white_wells_set_pure_inks_in_the_cmyk_rows() {
+    use crate::tests::panel_harness::Panel;
+    let mut app = VectorcraftApp::new(Session::new(), Default::default());
+    app.run("file.new", json!({"width": 200, "height": 200, "colorMode": "cmyk"})).unwrap();
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 50, "height": 50})).unwrap();
+    app.run("paint.setFill", json!({"color": {"c": 20, "m": 40, "y": 60, "k": 0}})).unwrap();
+    app.session.fill_active = true;
+    assert_eq!(shown_mode(&app), Some(ColorPanelMode::CmykSliders));
+    let mut panel = Panel::new(app, show);
+    let fill = |panel: &Panel| crate::panels::current_paints(&panel.app()).0.color();
+    panel.click_role("Black", craft::ui::contract::Role::COLOR_WELL);
+    assert_eq!(fill(&panel), Some(Color::cmyk(0.0, 0.0, 0.0, 1.0)), "black ink alone");
+    panel.click_role("White", craft::ui::contract::Role::COLOR_WELL);
+    assert_eq!(fill(&panel), Some(Color::cmyk(0.0, 0.0, 0.0, 0.0)), "no ink");
+}

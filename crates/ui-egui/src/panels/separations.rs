@@ -148,26 +148,25 @@ fn plates_section(app: &mut VectorcraftApp, ui: &mut Ui) {
         ColumnSpec::toggle(EYE, Label::Empty, ToggleColumn::default()).icon(IconId::new("eye")),
         ColumnSpec::new(NAME, Label::Empty, ColumnWidth::fill(1.0)),
     ];
-    // Disabled while the preview is off: the eyes then take no press and the rows read dim.
-    let out = List::new(tl!("Plates"))
-        .id_salt("plates")
-        .select(SelectMode::None)
-        .sizing(Sizing::Content)
-        .natural_height(true)
-        .enabled(on)
-        .columns(columns)
-        .show_items(ui, &rows, &mut |key, item| {
-            let Some(row) = rows.0.get(*key) else { return ListRow::new(Label::Empty) };
-            let tooltip =
-                if *key == 0 { tl!("Show all plates") } else { tl!("Show/hide plate (Alt-click: only this plate; Alt-click again: all plates)") };
-            let mut list_row = ListRow::new(row.shown.clone()).toggle(ToggleCell::eye(EYE, row.visible).tooltip(tooltip));
-            if let Some(ink) = row.chip {
-                list_row = list_row.thumb(ThumbSize::Small, move |painter, rect| {
-                    painter.painter.rect_filled(rect, 2.0, ink);
-                });
-            }
-            list_row.cells(item.cells()).state(item.row.clone())
-        });
+    // The eyes take presses while the preview is off too: a press turns it on with that plate hidden (or shown alone),
+    // so a click on an eye always shows its effect.
+    let out =
+        List::new(tl!("Plates")).id_salt("plates").select(SelectMode::None).sizing(Sizing::Content).natural_height(true).columns(columns).show_items(
+            ui,
+            &rows,
+            &mut |key, item| {
+                let Some(row) = rows.0.get(*key) else { return ListRow::new(Label::Empty) };
+                let tooltip =
+                    if *key == 0 { tl!("Show all plates") } else { tl!("Show/hide plate (Alt-click: only this plate; Alt-click again: all plates)") };
+                let mut list_row = ListRow::new(row.shown.clone()).toggle(ToggleCell::eye(EYE, row.visible).tooltip(tooltip));
+                if let Some(ink) = row.chip {
+                    list_row = list_row.thumb(ThumbSize::Small, move |painter, rect| {
+                        painter.painter.rect_filled(rect, 2.0, ink);
+                    });
+                }
+                list_row.cells(item.cells()).state(item.row.clone())
+            },
+        );
     for event in out.events {
         // A flip lands once: a click's set, or a sweep's commit at the release. It carries the Alt held at the press.
         let CollectionEvent::Toggle(EditEvent::Set { after: edit, .. } | EditEvent::Commit { after: edit, .. }) = event else { continue };
@@ -462,6 +461,25 @@ mod tests {
     use super::*;
     use crate::tests::panel_harness::Panel;
     use vectorcraft_engine::Session;
+
+    /// A click on a plate's eye hides that plate, the preview off or on: off, the click turns it on
+    /// with the plate hidden, so the eye never takes a click that shows nothing. A second click shows
+    /// the plate again.
+    #[test]
+    fn a_plate_eye_hides_its_plate_with_the_preview_off_or_on() {
+        let mut app = VectorcraftApp::new(Session::new(), Default::default());
+        app.run("file.new", json!({"colorMode": "cmyk"})).unwrap();
+        app.run("view.separationsPreview", json!({"on": false})).unwrap();
+        let mut panel = Panel::new(app, show);
+        panel.frame();
+        let shown = || proof::view().separations;
+        panel.click("Visibility Cyan");
+        let after = shown().expect("the click turned the preview on");
+        assert!(!after.iter().any(|p| p == "Cyan") && after.iter().any(|p| p == "Magenta"), "{after:?}");
+        panel.click("Visibility Cyan");
+        assert!(shown().is_some_and(|v| v.iter().any(|p| p == "Cyan")), "a second click shows it again");
+        panel.app().run("view.separationsPreview", json!({"on": false})).unwrap();
+    }
 
     #[test]
     fn load_profile_only_offers_a_picker_that_returns_a_path() {

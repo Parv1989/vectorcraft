@@ -3,7 +3,7 @@
 //! same `Body` as the Photoshop layout and shares its rows, wells, warnings and ramp helpers.
 
 use craft_behavior::{EditEvent, Mixed};
-use craft_theme::Srgba;
+use craft_theme::{ColorModel, ModelValues, Srgba};
 use craft_ui::choice::{Swatch, SwatchSpacing};
 use craft_ui::contract::{Bind, Gap, LabelScheme, Props as _, Scroll, Show as _, ShowContainer as _, Sizing};
 use craft_ui::display::Text;
@@ -14,6 +14,7 @@ use craft_ui::text::{HexField, TextField};
 use egui::Ui;
 
 use super::{Body, ColorPanelMode, ColorPanelShown, PanelTarget, TintRow};
+use crate::CmykModel;
 use crate::ui::{ChannelRow, ChannelRule, ChannelUnit, ColorRamp, PickedColor, RampKind, SwatchPalette};
 
 impl Body<'_> {
@@ -112,7 +113,7 @@ impl Body<'_> {
         if let Some((at, other)) = hit {
             let target = if other { self.target.other() } else { self.target };
             match wells.get(at) {
-                Some((_, color)) if at > 0 => self.set_color(target, *color),
+                Some((_, color)) if at > 0 => self.set_well(target, *color, at == 1),
                 _ => self.none = Some(target),
             }
         }
@@ -175,6 +176,22 @@ impl Body<'_> {
     }
 
     /// Sets `target`'s colour to `color`, keeping its alpha.
+    /// The Black (`black`) or White well's `color` set on `target`. While the CMYK rows show, black is the black ink
+    /// alone (0, 0, 0, 100) and white no ink, as a press needs them, not the inks the profile gives sRGB black or white.
+    fn set_well(&mut self, target: PanelTarget, color: Srgba, black: bool) {
+        if self.shown_mode() != ColorPanelMode::CmykSliders {
+            return self.set_color(target, color);
+        }
+        let inks: [f32; 4] = if black { [0.0, 0.0, 0.0, 100.0] } else { [0.0; 4] };
+        let fallback = CmykModel::new(self.converter.clone());
+        let model: &dyn ColorModel = self.cmyk_model.unwrap_or(&fallback);
+        let values = ModelValues::new(model.id(), &inks);
+        let before = self.colors[target.index()];
+        let picked = PickedColor { color: model.to_srgb(&values.values).with_alpha(before.a), model: Some(values) };
+        let name = self.words.title.as_str();
+        self.push(target, EditEvent::set(Mixed::Same(PickedColor::rgb(before)), picked, name.into(), None));
+    }
+
     fn set_color(&mut self, target: PanelTarget, color: Srgba) {
         let before = self.colors[target.index()];
         let name = self.words.title.as_str();
