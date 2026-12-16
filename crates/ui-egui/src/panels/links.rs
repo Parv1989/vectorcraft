@@ -368,7 +368,7 @@ pub(crate) fn replace(app: &mut VectorcraftApp, ids: Vec<u64>) {
         if let Picked::Contents(files) = picked {
             if let Some((name, bytes)) = files.into_iter().next() {
                 let result = app
-                    .run("links.replaceEmbedded", json!({ "ids": ids, "dataBase64": vectorcraft_format::base64_encode(&bytes) }))
+                    .run("links.replaceEmbedded", json!({ "ids": ids, "dataBase64": vectorcraft_format::base64_encode(&bytes), "name": name }))
                     .map_err(|err| format!("{name}: {err}"));
                 report(app, result, |v| replaced_status(v["replaced"].as_array().map_or(0, Vec::len)));
             }

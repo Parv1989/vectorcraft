@@ -81,7 +81,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Replace Image",
             [],
             None,
-            "{ids: [canvas image ids], dataBase64: raster file bytes} replace the images with embedded pixels, keeping their ids and fitting their new aspect ratio inside their old bounds. Distorted images keep their corners. One undo step → {replaced: [ids]}",
+            "{ids: [canvas image ids], dataBase64: raster file bytes, name?: the file's name, which names the images that went by their old file's} replace the images with embedded pixels, keeping their ids and fitting their new aspect ratio inside their old bounds. Distorted images keep their corners. One undo step → {replaced: [ids]}",
             has_doc,
             replace_embedded
         ),
@@ -1275,7 +1275,20 @@ fn replace_embedded(s: &mut Session, p: &Value) -> Result<Value> {
     let bytes = vectorcraft_format::base64_decode(data).ok_or_else(|| bad(C, "bad dataBase64"))?;
     let mut img = fileio::raster_image(&bytes)?;
     img.blob = readable_and_kept(img.blob, kept_unread(&bytes), false)?;
-    s.edit("Replace Image", |d, _| install_with(d, &ids, None, img, Some(Preserve::Fit), None, false))?;
+    // The picked file's name, when given, names the images that went by their old file's.
+    let name = str_param(p, "name").map(fileio::file_name);
+    s.edit("Replace Image", |d, _| {
+        let named: Vec<NodeId> = ids.iter().copied().filter(|id| d.node(*id).is_some_and(|n| follows_file(n.name.as_deref(), None))).collect();
+        install_with(d, &ids, None, img, Some(Preserve::Fit), None, false)?;
+        if let Some(name) = &name {
+            for id in named {
+                if let Some(n) = d.node_mut(id) {
+                    n.name = Some(name.clone());
+                }
+            }
+        }
+        Ok(())
+    })?;
     Ok(json!({ "replaced": ids_json(&ids) }))
 }
 
@@ -1329,6 +1342,13 @@ fn warped(path: &PathData, map: &Homography) -> Option<PathData> {
 /// placed as its Placement Options say (`force`: as that Preserve choice says, whatever they say);
 /// with `also` (a file's path and the content shown), so do the images outside the layer tree that
 /// show that content.
+/// Whether an image's name (`name`) is its file's, which a new file then renames: no name, the name
+/// of the file it links to (`old`), or a file name (placed, it took its file's; embedded, its link is
+/// gone). A name given in the Layers panel stays.
+fn follows_file(name: Option<&str>, old: Option<&LinkInfo>) -> bool {
+    name.is_none_or(|n| old.is_some_and(|l| l.name() == n) || fileio::readable_format_for_name(n).is_some())
+}
+
 fn install(d: &mut Document, ids: &[NodeId], (link, img): FileRead, force: Option<Preserve>, also: Option<(&str, &str)>) -> Result<()> {
     install_with(d, ids, Some(&link), img, force, also, false)
 }
@@ -1392,7 +1412,11 @@ fn install_with(
                 };
                 let (xf, c) = placed_xf(im.xf, size(im.width, im.height), old_pt, size(img.width, img.height), new_pt, o);
                 clip = keep(clip_to(im.xf, old_clip, c, &img, xf, held), held.is_some());
+                let follows = follows_file(n.name.as_deref(), im.link.as_ref());
                 (im.key, im.width, im.height, im.xf, im.link) = (img.key.clone(), img.width, img.height, xf, link.cloned());
+                if follows && let Some(l) = link {
+                    n.name = Some(l.name().to_string());
+                }
             }
             (n, clip)
         };
@@ -1423,7 +1447,11 @@ fn install_with(
         if let Some(n) = d.node_mut(*id)
             && let NodeKind::Image(im) = &mut n.kind
         {
+            let follows = follows_file(n.name.as_deref(), im.link.as_ref());
             (im.key, im.width, im.height, im.xf, im.link) = (img.key.clone(), img.width, img.height, xf, link.cloned());
+            if follows && let Some(l) = link {
+                n.name = Some(l.name().to_string());
+            }
         }
     }
     // A DCS file's spot plates print on spot swatches of their inks.

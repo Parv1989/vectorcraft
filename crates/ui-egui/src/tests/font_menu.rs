@@ -262,3 +262,25 @@ fn picking_a_font_in_character_panel_and_font_fields_changes_the_texts_font() {
         assert_eq!(font_of(&panel.app(), id), "Adobe Garamond Pro", "character panel click should change font");
     }
 }
+
+/// A name typed in a font field filters its list, and the arrow keys then move through the matches,
+/// previewing each on the type, with the list open; Enter sets the family the keys reached. The
+/// preview changes the type, so a field fed the previewed family took it for an outside change,
+/// ended its typing and closed its list at the first arrow, which set no font.
+#[test]
+fn arrows_after_a_typed_name_move_through_the_matches_and_enter_sets_one() {
+    use super::panel_harness::Panel;
+    use egui::{Key, Modifiers};
+    for draw in [crate::font_menu::font_fields as fn(&mut VectorcraftApp, &mut egui::Ui), crate::panels::character::show] {
+        let mut app = VectorcraftApp::new(Session::new(), Default::default());
+        let id = selected_inter(&mut app);
+        let mut panel = Panel::new(app, draw);
+        let field = if panel.shows("Font Family") { "Font Family" } else { "Font family" };
+        panel.click(field);
+        panel.type_text("Adobe Gar");
+        panel.key(Key::ArrowDown, Modifiers::NONE);
+        assert!(panel.shows("Adobe Garamond Pro"), "the list stays open on the matches");
+        panel.key(Key::Enter, Modifiers::NONE);
+        assert_eq!(font_of(&panel.app(), id), "Adobe Garamond Pro", "Enter sets the family the arrow reached");
+    }
+}

@@ -3048,3 +3048,30 @@ fn confined_svg_output_checks_the_images_drawn_for_pixel_effects() {
     let e = confine(roots.as_ref(), || s.execute("document.serialize", &json!({"format": "svg"}))).unwrap_err().to_string();
     assert!(e.contains("a linked image file is outside the read roots"), "{e}");
 }
+
+/// An image named after its file takes the new file's name when it is relinked, embedded or not,
+/// so Embed shows the file it now holds; a name given in the Layers panel stays.
+#[test]
+fn relink_renames_an_image_named_after_its_file() {
+    let dir = Folder::new("rename");
+    let (first, second) = (dir.file("first-photo.tga"), dir.file("second-photo.tga"));
+    write(&first, &targa(20, 20, RED));
+    write(&second, &targa(20, 20, BLUE));
+    let mut s = session();
+    let name = |s: &Session, id: NodeId| s.doc().unwrap().doc.node(id).unwrap().name.clone();
+    let id = place(&mut s, &first);
+    assert_eq!(name(&s, id).as_deref(), Some("first-photo.tga"));
+    // Embedded first, then relinked and embedded again.
+    s.execute("links.embed", &json!({"ids": [id.0]})).unwrap();
+    s.execute("links.relink", &json!({"ids": [id.0], "path": second})).unwrap();
+    s.execute("links.embed", &json!({"ids": [id.0]})).unwrap();
+    assert_eq!(name(&s, id).as_deref(), Some("second-photo.tga"));
+    // Replaced with picked bytes: the picked file's name.
+    let bytes = vectorcraft_format::base64_encode(&targa(20, 20, RED));
+    s.execute("links.replaceEmbedded", &json!({"ids": [id.0], "dataBase64": bytes, "name": "C:/pics/third.tga"})).unwrap();
+    assert_eq!(name(&s, id).as_deref(), Some("third.tga"));
+    // A name of the user's own stays.
+    s.execute("layer.setProps", &json!({"id": id.0, "name": "Logo"})).unwrap();
+    s.execute("links.relink", &json!({"ids": [id.0], "path": first})).unwrap();
+    assert_eq!(name(&s, id).as_deref(), Some("Logo"));
+}

@@ -233,6 +233,7 @@ pub(crate) fn apply_preview(app: &mut VectorcraftApp, owner: egui::Id, preview: 
         Preview::Shows(family) => {
             if app.font_preview_owner.is_none() {
                 crate::panels::character::end_typing(app);
+                app.font_preview_base = crate::panels::character::text_style(app).map(|(s, _)| (s.font_family, s.font_style));
                 if let Err(e) = app.begin_interaction("Font") {
                     app.status(e);
                     return;
@@ -259,6 +260,7 @@ pub(crate) fn end_previews(app: &mut VectorcraftApp, ended: &[egui::Id]) {
 
 /// Takes the preview back.
 fn cancel_preview(app: &mut VectorcraftApp) {
+    app.font_preview_base = None;
     if app.font_preview_owner.take().is_some() {
         // No interaction left to cancel is the state this wants.
         app.session.cancel_interaction().ok();

@@ -221,6 +221,7 @@ impl VectorcraftApp {
             font_watch: None,
             fonts_changed: Default::default(),
             font_preview_owner: None,
+            font_preview_base: None,
             background: Default::default(),
             opening: Default::default(),
             plugin_runs: Default::default(),

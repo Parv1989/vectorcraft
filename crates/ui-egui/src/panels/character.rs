@@ -46,14 +46,25 @@ use crate::font_menu;
 /// tool edits text, else the first selected text object's first run (including groups). With it, the paragraph
 /// attributes of the paragraph the selection starts in (else of the first paragraph).
 /// Font/paragraph controls and named-style capture use this; dimensional fields use `shared_effective`.
+///
+/// While a font menu previews a family on the type, the family and style are those from before the
+/// preview: a font field fed the previewed family would take it for a change made elsewhere, end its
+/// typing and close its list on the first arrow key.
 pub(crate) fn text_style(app: &VectorcraftApp) -> Option<(CharStyle, vectorcraft_doc::ParaStyle)> {
-    if let Some((id, a, b)) = text_editing(app)
+    let (mut style, para) = if let Some((id, a, b)) = text_editing(app)
         && let Some(NodeKind::Text(t)) = app.session.active().and_then(|d| d.doc.node(id)).map(|n| &n.kind)
     {
-        return Some((vectorcraft_text::edit::insertion_style(&t.runs, a, b), t.para_at(t.paragraphs_in(a, a).start).clone()));
+        (vectorcraft_text::edit::insertion_style(&t.runs, a, b), t.para_at(t.paragraphs_in(a, a).start).clone())
+    } else {
+        let t = first_selected_text(app)?;
+        (t.first_style(), t.para_at(0).clone())
+    };
+    if app.font_preview_owner.is_some()
+        && let Some((family, face)) = &app.font_preview_base
+    {
+        (style.font_family, style.font_style) = (family.clone(), face.clone());
     }
-    let t = first_selected_text(app)?;
-    Some((t.first_style(), t.para_at(0).clone()))
+    Some((style, para))
 }
 
 /// The first selected text descendant, shared by Character and Paragraph controls.
