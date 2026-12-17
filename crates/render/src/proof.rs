@@ -544,6 +544,36 @@ pub(crate) fn prepare<'a>(doc: &'a Document, opts: &RenderOptions, kept: &mut Op
     out
 }
 
+/// The art of a placed document (`art`, read with its own document `doc`) as these options draw it:
+/// with Separations Preview its colors as the visible plates print them, its spot inks by the
+/// placed file's own spot swatches, as the host's art is ([`prepare`]); overprints darken. Without
+/// either preview, `art` itself. The last few results are kept, so a frame that draws the same
+/// file with the same plates maps it once.
+pub(crate) fn placed_art(doc: &Document, art: &Arc<Node>, opts: &RenderOptions) -> Arc<Node> {
+    type Kept = Vec<(Arc<Node>, u64, Arc<Node>)>;
+    static KEPT: Mutex<Kept> = Mutex::new(Vec::new());
+    if !overprints(opts) {
+        return art.clone();
+    }
+    let c = cms::active();
+    let mut h = DefaultHasher::new();
+    (format!("{:?}", opts.proof), opts.overprint_preview, cms::profiles_generation(), Arc::as_ptr(&c) as usize).hash(&mut h);
+    let key = h.finish();
+    let mut kept = KEPT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((_, _, made)) = kept.iter().find(|(a, k, _)| Arc::ptr_eq(a, art) && *k == key) {
+        return made.clone();
+    }
+    let seps = opts.proof.as_ref().and_then(|p| p.separations.as_ref().map(|s| (p, s)));
+    let discard_white = DiscardWhite::of(doc);
+    let how = How { doc, discard_white: &discard_white, plates: seps.map(|(proof, visible)| (&*c, proof, visible.as_slice())) };
+    let made = prepare_node(art, None, &how);
+    if kept.len() >= 4 {
+        kept.remove(0);
+    }
+    kept.push((art.clone(), key, made.clone()));
+    made
+}
+
 /// `nodes` as drawn with `how` ([`prepare_node`]), each against its earlier version in `was`: the
 /// node at its place when that node has its id, else the node with its id. `made` holds the art
 /// drawn for `was`, place by place.

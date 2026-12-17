@@ -484,7 +484,9 @@ impl Renderer {
         let _inside = Inside::enter();
         // Its art follows this document's Show Images in Outline Mode, not the file's.
         let host = self.host_outline_images.replace(self.shows_outline_images(f));
-        self.draw_arc(ctx, &inner, &e.art);
+        // Separations Preview and Overprint Preview show its art as they show the host's.
+        let art = crate::proof::placed_art(&e.doc, &e.art, f.opts);
+        self.draw_arc(ctx, &inner, &art);
         self.host_outline_images = host;
     }
 

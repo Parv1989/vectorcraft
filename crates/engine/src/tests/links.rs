@@ -3092,6 +3092,13 @@ fn a_linked_pdf_brings_its_spot_inks() {
         let data = src.execute("document.export", &json!({"format": "pdf"})).unwrap()["dataBase64"].as_str().unwrap().to_string();
         write(&pdf, &vectorcraft_format::base64_decode(&data).unwrap());
     }
+    // Separations Preview shows the placed page's spot ink on its plate only: hidden, the
+    // varnish leaves the paper white; shown alone, it reads as dark ink coverage.
+    let seen = |s: &Session, plates: &[&str]| {
+        let proof = vectorcraft_color::cms::ProofSetup { separations: Some(plates.iter().map(|p| p.to_string()).collect()), ..Default::default() };
+        let opts = vectorcraft_render::RenderOptions { proof: Some(proof), background: Some([255, 255, 255, 255]), ..Default::default() };
+        vectorcraft_render::Renderer::new().render(&s.doc().unwrap().doc, 400, 300, Affine::IDENTITY, &opts).pixel(170, 120)
+    };
     let has_plate = |s: &Session| {
         let d = &s.doc().unwrap().doc;
         d.swatch("Varnish UV").is_some_and(|w| w.spot) && vectorcraft_doc::inks::plates(d).iter().any(|p| p.spot && p.name == "Varnish UV")
@@ -3099,6 +3106,10 @@ fn a_linked_pdf_brings_its_spot_inks() {
     let mut s = session();
     place(&mut s, &pdf);
     assert!(has_plate(&s), "placed linked");
+    let process = seen(&s, &["Cyan", "Magenta", "Yellow", "Black"]);
+    let varnish = seen(&s, &["Varnish UV"]);
+    assert!(process[0] > 240 && process[1] > 240 && process[2] > 240, "the varnish plate hidden: paper, {process:?}");
+    assert!(varnish[0] < 200, "the varnish plate alone shows its ink: {varnish:?}");
     let mut o = Session::new();
     o.execute("document.open", &json!({"path": pdf, "linkPages": true})).unwrap();
     let placed =
