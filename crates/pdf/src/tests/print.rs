@@ -907,7 +907,7 @@ fn overprinting_near_blacks_linked_to_a_missing_swatch_keep_the_cyan_on_postscri
 fn a_white_spot_ink_keeps_overprinting_on_plates_and_in_simulated_composites() {
     // With Discard White Overprint on (the default), a paper white square over cyan knocks the
     // cyan out; one in a white spot ink overprints: it puts no cyan down, so the cyan plate draws
-    // nothing for it, and Simulate composites it with Darken.
+    // nothing for it, and Simulate composites it with Multiply, as a spot ink adds to the inks under it.
     let white = Color::cmyk(0.0, 0.0, 0.0, 0.0);
     let square = |paint: Paint| {
         let mut n =
@@ -941,7 +941,7 @@ fn a_white_spot_ink_keeps_overprinting_on_plates_and_in_simulated_composites() {
         p.doc.walk(|n| out.extend(n.appearance.fill().filter(|f| f.paint.color() == Some(white)).map(|f| f.blend)));
         out
     };
-    assert_eq!((blends(&paper), blends(&spot)), (vec![BlendMode::Normal], vec![BlendMode::Darken]));
+    assert_eq!((blends(&paper), blends(&spot)), (vec![BlendMode::Normal], vec![BlendMode::Multiply]));
 }
 
 #[test]

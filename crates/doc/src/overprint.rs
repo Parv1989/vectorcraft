@@ -254,11 +254,19 @@ pub fn image_overprints_whole(n: &Node, discard_white: &DiscardWhite, images: &B
         && !refuses_colorize(n, images)
 }
 
-/// Draw the overprinting fills and strokes of `a`'s subtree with Darken (those with a blend
-/// mode of their own keep it), copying only the nodes on the way to them: on screen and on a
-/// printed plate this approximates their inks printing over the inks below. Darken keeps the
-/// stronger ink of each plate (and each additive channel), so a colour overprinting itself stays
-/// that colour, where Multiply would darken it. White fills and strokes that `discard_white`
+/// The blend that shows an overprinting `paint`'s inks printing over the inks below: Multiply
+/// for a tint of a spot ink, which prints on a plate of its own and so adds to every process
+/// ink under it (a varnish or white ink over the art tints it, as presses and output previews
+/// mix inks); Darken for process inks, which keeps the stronger ink of each plate, so a colour
+/// overprinting itself stays that colour.
+fn overprint_blend(paint: &Paint, discard_white: &DiscardWhite) -> BlendMode {
+    if discard_white.spot_tint(paint) { BlendMode::Multiply } else { BlendMode::Darken }
+}
+
+/// Draw the overprinting fills and strokes of `a`'s subtree with Darken, or Multiply for spot
+/// inks ([`overprint_blend`]; those with a blend mode of their own keep it), copying only the
+/// nodes on the way to them: on screen and on a printed plate this approximates their inks
+/// printing over the inks below. White fills and strokes that `discard_white`
 /// (Document Setup → Discard White Overprint) knocks out do so instead. A colorized image
 /// darkens as a whole ([`image_overprints_whole`], with the document's `images`).
 pub fn darken_overprints(a: &mut Arc<Node>, discard_white: &DiscardWhite, images: &BTreeMap<String, ImageBlob>) {
@@ -269,8 +277,12 @@ pub fn darken_overprints(a: &mut Arc<Node>, discard_white: &DiscardWhite, images
     let whole = image_overprints_whole(n, discard_white, images);
     for it in &mut n.appearance.items {
         match it {
-            crate::AppearanceItem::Fill(l) if darkens(l.overprint, l.blend, &l.paint, discard_white) => l.blend = BlendMode::Darken,
-            crate::AppearanceItem::Stroke(l) if darkens(l.overprint, l.blend, &l.paint, discard_white) => l.blend = BlendMode::Darken,
+            crate::AppearanceItem::Fill(l) if darkens(l.overprint, l.blend, &l.paint, discard_white) => {
+                l.blend = overprint_blend(&l.paint, discard_white)
+            }
+            crate::AppearanceItem::Stroke(l) if darkens(l.overprint, l.blend, &l.paint, discard_white) => {
+                l.blend = overprint_blend(&l.paint, discard_white)
+            }
             _ => {}
         }
     }
@@ -335,7 +347,7 @@ impl DiscardWhite {
     /// it stays a spot ink's color, which keeps overprinting under Discard White Overprint: the
     /// reference app writes white-ink and varnish knockouts at 0% as overprinting in its PDF output
     /// with the setting on, and they leave the process inks under them showing.
-    fn spot_tint(&self, p: &Paint) -> bool {
+    pub(crate) fn spot_tint(&self, p: &Paint) -> bool {
         matches!(p, Paint::Solid { swatch: Some(name), .. } if self.spot_inks.contains(name))
     }
 
@@ -546,7 +558,8 @@ mod tests {
         d.setup.discard_white_overprint = false;
         assert!(!DiscardWhite::of(&d).discards(&paper), "off: white overprints too");
 
-        // The previews and plates darken the spot ink and leave paper white knocking out.
+        // The previews and plates multiply the spot ink over the inks below (it prints on a plate of
+        // its own), darken process inks, and leave paper white knocking out.
         let blend = |fill: Paint| {
             let mut n = Node::path(NodeId(1), Default::default(), Appearance::basic(fill, Paint::None, 0.0));
             if let Some(f) = n.appearance.fill_mut() {
@@ -556,7 +569,8 @@ mod tests {
             darken_overprints(&mut a, &discard, &BTreeMap::new());
             a.appearance.fill().map(|f| f.blend)
         };
-        assert_eq!(blend(spot), Some(BlendMode::Darken));
+        assert_eq!(blend(spot), Some(BlendMode::Multiply));
+        assert_eq!(blend(Paint::solid(Color::cmyk(0.0, 1.0, 0.0, 0.0))), Some(BlendMode::Darken), "a process ink darkens");
         assert_eq!(blend(paper), Some(BlendMode::Normal));
     }
 
@@ -631,10 +645,10 @@ mod tests {
             (a.blend, a.appearance.fill().map(|f| f.blend))
         };
         let spot = linked("White Ink", 0.5);
-        assert_eq!(blend(spot.clone(), spot.clone()), (BlendMode::Darken, Some(BlendMode::Darken)));
+        assert_eq!(blend(spot.clone(), spot.clone()), (BlendMode::Darken, Some(BlendMode::Multiply)));
         assert!(!discard.paper_white(&spot) && !discard.discards(&spot));
         let none = linked("White Ink", 0.0);
-        assert_eq!(blend(none.clone(), none.clone()).1, Some(BlendMode::Darken), "a 0% tint keeps overprinting");
+        assert_eq!(blend(none.clone(), none.clone()).1, Some(BlendMode::Multiply), "a 0% tint keeps overprinting");
         for knocks_out in [linked("Paper", 1.0), Paint::solid(white)] {
             assert!(discard.discards(&knocks_out), "{knocks_out:?}");
             assert_eq!(blend(knocks_out.clone(), knocks_out.clone()).0, BlendMode::Normal, "{knocks_out:?}");
