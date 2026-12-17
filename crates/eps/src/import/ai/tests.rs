@@ -13083,3 +13083,22 @@ fn a_version_7_pattern_name_is_read_in_the_encoding_picked() {
     assert!(matches!(fill(&art(&s.doc)[0]), Paint::Pattern { pattern, .. } if pattern == "빨강"), "{:?}", s.warnings);
     assert_eq!(name_notes(&s).len(), 1, "{:?}", s.warnings);
 }
+
+/// Overprint set inside a clipping group (`1 O` after `q`) stays on for the art after its `Q`: the
+/// writer writes `O` and `R` only when they change, wherever it was, as it does `Xy`, and the file's
+/// PDF part overprints that art. Before, `Q` set them back, so white-ink and varnish art after a
+/// clipping group knocked out the inks under it.
+#[test]
+fn overprint_set_inside_a_clipping_group_stays_after_it() {
+    let body = format!(
+        "0 Ae\n0 O\nq\n{RED}{}W\nn\n1 O\n{}f\nQ\n{}f\n",
+        rect_path(0.0, 0.0, 30.0, 30.0),
+        rect_path(0.0, 0.0, 20.0, 20.0),
+        rect_path(40.0, 0.0, 60.0, 20.0)
+    );
+    let doc = read_ok(&layer(&body)).doc;
+    let art = art(&doc);
+    let after = art.last().expect("the path after the group");
+    assert!(!after.is_container(), "{art:?}");
+    assert!(after.appearance.fill().is_some_and(|f| f.overprint), "the path after the clipping group overprints");
+}

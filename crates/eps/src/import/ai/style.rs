@@ -303,11 +303,13 @@ pub(super) struct ItemLook {
     pub opacity: f32,
     pub blend: BlendMode,
     pub effects: Vec<Effect>,
+    /// The fill or stroke overprints: its style's `1 O` (a fill's) or `1 R` (a stroke's).
+    pub overprint: bool,
 }
 
 impl Default for ItemLook {
     fn default() -> Self {
-        Self { visible: true, opacity: 1.0, blend: BlendMode::Normal, effects: vec![] }
+        Self { visible: true, opacity: 1.0, blend: BlendMode::Normal, effects: vec![], overprint: false }
     }
 }
 
@@ -345,6 +347,8 @@ struct Filter {
     dash: Option<Dash>,
     /// `stroke fill Xd`.
     paints: (bool, bool),
+    /// Whether its fill (`1 O`) and its stroke (`1 R`) overprint.
+    overprint: (bool, bool),
     gradient: bool,
     /// The gradient's swatch and angle (`Bg`).
     gradient_of: Option<(Option<String>, f64)>,
@@ -385,6 +389,7 @@ impl Default for Filter {
             miter: 10.0,
             dash: None,
             paints: (false, false),
+            overprint: (false, false),
             gradient: false,
             gradient_of: None,
             pattern: None,
@@ -724,6 +729,11 @@ fn block_data(lex: &mut Lexer, encoded: &[u8]) -> Option<Vec<u8>> {
     None
 }
 
+/// Whether filter `f`'s `item` overprints: a stroke by its `R`, a fill by its `O`.
+fn overprints(f: &Filter, item: &StyleItem) -> bool {
+    if matches!(item, StyleItem::Stroke { .. }) { f.overprint.1 } else { f.overprint.0 }
+}
+
 /// A paint operator of a fill's or stroke's style, the names it gives read by `names`.
 fn paint_op(f: &mut Filter, op: &str, vals: &[V], names: &mut Names) {
     let last = vals.iter().rev().find_map(V::num);
@@ -771,6 +781,8 @@ fn paint_op(f: &mut Filter, op: &str, vals: &[V], names: &mut Names) {
                 f.paints = (*stroke != 0.0, *fill != 0.0);
             }
         }
+        "O" => f.overprint.0 = last == Some(1.0),
+        "R" => f.overprint.1 = last == Some(1.0),
         "Xy" => {
             let n: Vec<f64> = vals.iter().filter_map(V::num).collect();
             if let [mode, opacity, rest @ ..] = n.as_slice()
@@ -1783,7 +1795,10 @@ impl Builder<'_> {
         let f = &filters[id];
         if !f.compound {
             return match paint_item(f) {
-                Ok(item) => item.map(|i| (i, ItemLook { visible: f.visible, ..ItemLook::default() })),
+                Ok(item) => item.map(|i| {
+                    let overprint = overprints(f, &i);
+                    (i, ItemLook { visible: f.visible, overprint, ..ItemLook::default() })
+                }),
                 Err(()) => {
                     self.plain = false;
                     None
@@ -1823,7 +1838,10 @@ impl Builder<'_> {
                     paints += 1;
                     look.visible &= c.visible;
                     match paint_item(c) {
-                        Ok(item) => painted = item,
+                        Ok(item) => {
+                            look.overprint = item.as_ref().is_some_and(|i| overprints(c, i));
+                            painted = item;
+                        }
                         Err(()) => self.plain = false,
                     }
                 }

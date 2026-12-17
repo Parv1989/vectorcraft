@@ -1677,3 +1677,27 @@ fn a_comment_inside_a_symbol_entry_is_skipped() {
     let [StyleItem::Stroke { arrows: Some(arrows), .. }] = styles["Arrowed"].items.as_slice() else { panic!("{:?}", styles["Arrowed"].items) };
     assert_eq!(arrows.end, Some(("W".to_string(), 100.0)));
 }
+
+/// A style's fill set to overprint (`1 O` in its fill style) and its stroke (`1 R`) overprint on the
+/// art that wears it, as the file's PDF part paints it. Before, the style's paints always knocked
+/// out, so white-ink and varnish art drawn by a style hid the inks under it in Separations Preview.
+#[test]
+fn a_styles_overprint_reaches_its_fill_and_stroke() {
+    let style = |fill_op: u8, stroke_op: u8| {
+        let data = format!(
+            "/KnownStyle :\n(Ink) /Name ,\n/ActiveStyle :\n/CompoundFilter :\n(Chain Style Filter) 0 0 /Filter ,\n1 /Visible ,\n\
+                /CompoundFilter :\n(Stack Style Filter) 0 0 /Filter ,\n1 /Visible ,\n\
+                /BasicFilter :\n(Stroke Style Filter) 0 0 /Filter ,\n1 /Visible ,\n\
+                2 /FillOrStroke ,\n/Dictionary : /NotRecorded ,\n/StrokeStyle : {stroke_op} R\n0 0 0 1 0 0 0 XA\n0 J 0 j 2 w 10 M []0 d\n0 XR\n1 0 Xd\n/Def ;\n (StrokeStyle) ,\n; /Dict ;\n /Part ,\n\
+                /BasicFilter :\n(Fill Style Filter) 0 0 /Filter ,\n1 /Visible ,\n\
+                /Dictionary : /NotRecorded ,\n/FillStyle : {fill_op} O\n0 0.3 0 0 0 0 0 Xa\n0 1 0 0 0 Xy\n0 J 0 j 1 w 10 M []0 d\n0 XR\n0 1 Xd\n/Def ;\n (FillStyle) ,\n; /Dict ;\n /Part ,\n\
+                ;\n /Part ,\n/BasicFilter :\n(Conduit Filter) 0 0 /Filter ,\n1 /Visible ,\n;\n /Part ,\n;\n"
+        );
+        art_styles(data.as_bytes()).remove("Ink").unwrap_or_default()
+    };
+    let on = style(1, 1);
+    let kinds: Vec<(bool, bool)> = on.items.iter().zip(&on.looks).map(|(i, l)| (matches!(i, StyleItem::Stroke { .. }), l.overprint)).collect();
+    assert!(kinds.contains(&(false, true)) && kinds.contains(&(true, true)), "fill and stroke overprint: {kinds:?}");
+    let off = style(0, 0);
+    assert!(!off.items.is_empty() && off.looks.iter().all(|l| !l.overprint), "{:?}", off.looks);
+}

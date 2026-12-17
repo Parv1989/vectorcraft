@@ -328,7 +328,15 @@ impl DiscardWhite {
     /// Whether `p` loses its overprint: the setting is on and `p` is paper white
     /// ([`Self::paper_white`]), not a tint above 0% of a spot ink, which prints as that ink.
     pub fn discards(&self, p: &Paint) -> bool {
-        self.on && self.paper_white(p)
+        self.on && self.paper_white(p) && !self.spot_tint(p)
+    }
+
+    /// Whether `p` is a tint of one of the spot inks, 0% included. A 0% tint puts no ink down, but
+    /// it stays a spot ink's color, which keeps overprinting under Discard White Overprint: the
+    /// reference app writes white-ink and varnish knockouts at 0% as overprinting in its PDF output
+    /// with the setting on, and they leave the process inks under them showing.
+    fn spot_tint(&self, p: &Paint) -> bool {
+        matches!(p, Paint::Solid { swatch: Some(name), .. } if self.spot_inks.contains(name))
     }
 
     /// Whether `p` is paper white with these spot inks ([`is_paper_white`]), whether the setting
@@ -523,7 +531,8 @@ mod tests {
         assert!(discard.discards(&paper), "paper white knocks out");
         assert!(discard.discards(&process), "so does a global process white");
         assert!(!discard.discards(&spot) && !discard.discards(&half_white), "a white spot ink is an ink");
-        assert!(discard.discards(&no_red) && discard.discards(&no_white), "a 0% tint of a spot ink is paper white");
+        assert!(!discard.discards(&no_red) && !discard.discards(&no_white), "a 0% tint of a spot ink keeps overprinting");
+        assert!(is_paper_white(&no_red, &d.spot_ink_names()), "though it puts no ink down");
         assert!(!is_paper_white(&spot, &d.spot_ink_names()) && is_paper_white(&paper, &d.spot_ink_names()));
         let converted = DiscardWhite::printing(&d, |n| n != "Opaque White");
         assert!(converted.discards(&spot), "a white spot ink printed as process inks is paper white");
@@ -599,9 +608,9 @@ mod tests {
         assert_eq!(image(cmyk(0.0, 0.0, 0.0, 1.0), true), BlendMode::Darken);
     }
 
-    /// A tint above 0% of a spot ink whose color is white keeps overprinting with Discard White
-    /// Overprint, as an image's color and as a fill; a 0% tint, a process white and a swatch that
-    /// is not spot knock out.
+    /// A tint of a spot ink whose color is white, 0% included, keeps overprinting with Discard White
+    /// Overprint, as an image's color and as a fill; a process white and a swatch that is not spot
+    /// knock out.
     #[test]
     fn a_white_spot_ink_keeps_overprinting_under_discard_white() {
         let mut doc = Document::new(100.0, 100.0);
@@ -624,7 +633,9 @@ mod tests {
         let spot = linked("White Ink", 0.5);
         assert_eq!(blend(spot.clone(), spot.clone()), (BlendMode::Darken, Some(BlendMode::Darken)));
         assert!(!discard.paper_white(&spot) && !discard.discards(&spot));
-        for knocks_out in [linked("White Ink", 0.0), linked("Paper", 1.0), Paint::solid(white)] {
+        let none = linked("White Ink", 0.0);
+        assert_eq!(blend(none.clone(), none.clone()).1, Some(BlendMode::Darken), "a 0% tint keeps overprinting");
+        for knocks_out in [linked("Paper", 1.0), Paint::solid(white)] {
             assert!(discard.discards(&knocks_out), "{knocks_out:?}");
             assert_eq!(blend(knocks_out.clone(), knocks_out.clone()).0, BlendMode::Normal, "{knocks_out:?}");
         }
