@@ -72,6 +72,7 @@ impl JobProgress {
         // leave a session slot closed for the next job.
         let mut open = true;
         let shown = Prompt::new(title, step)
+            .progress()
             .answers(buttons(&env, replies))
             .extras(|ui| {
                 match fraction {

@@ -244,6 +244,8 @@ pub(crate) fn host(ctx: &Context, layer: &Layer<'_>, body: &mut dyn FnMut(&mut U
         layout_memory::record(ctx, size_id, shown.rect.size());
     }
     let mut entry = OpenEntry::new(layer.id, overlay.rank, overlay.keys, shown.rect, shown.layer);
+    // What the layer is for: a progress window's is left out of `overlay::any_open`.
+    entry.role = overlay.role;
     entry.parent = parent;
     entry.anchor = matches!(overlay.place, Place::Anchored { .. }).then_some(anchor);
     entry.side = placed.side;
@@ -324,6 +326,8 @@ fn host_in_popup(ctx: &Context, layer: &Layer<'_>, popup: PopupRoom, body: &mut 
         windows::place_popup(ctx, layer.id, rect.translate(popup.origin.to_vec2()));
     }
     let mut entry = OpenEntry::new(layer.id, overlay.rank, overlay.keys, rect, areas::layer_of(tier, area_id(layer.id)));
+    // What the layer is for: a progress window's is left out of `overlay::any_open`.
+    entry.role = overlay.role;
     entry.parent = parent;
     entry.anchor = matches!(overlay.place, Place::Anchored { .. }).then_some(anchor);
     entry.side = placed.side;
@@ -409,6 +413,8 @@ fn show_in_popup(
     });
     overlay::end_layer(&ctx);
     let mut entry = OpenEntry::new(layer.id, overlay.rank, overlay.keys, shown.rect, shown.layer);
+    // What the layer is for: a progress window's is left out of `overlay::any_open`.
+    entry.role = overlay.role;
     entry.side = placed.side;
     entry.asked = placed.asked;
     entry.exiting = layer.exiting;
@@ -520,6 +526,8 @@ pub(crate) fn host_window(ctx: &Context, layer: &Layer<'_>, rect: Rect) -> Layer
     let scope = (overlay.focus != FocusPolicy::NONE).then_some(overlay.focus);
     let mut entry =
         OpenEntry::new(layer.id, overlay.rank, overlay.keys, rect, areas::layer_of(overlay::layer_tier(ctx, overlay.rank), area_id(layer.id)));
+    // What the layer is for: a progress window's is left out of `overlay::any_open`.
+    entry.role = overlay.role;
     entry.scoped = scope.is_some();
     entry.window = true;
     overlay::record(ctx, entry);

@@ -170,6 +170,34 @@ mod tests {
         background::wait_all(&mut app);
     }
 
+    /// The window stays up frame after frame while its job runs: its own layer is no other dialog
+    /// open. It is shown only while none is, and the app counted its own window of the frame before
+    /// as one, so it showed every other frame and the whole window blinked while a heavy file opened.
+    #[test]
+    fn its_own_window_is_no_dialog_that_hides_it() {
+        let go = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mut app = app(go.clone());
+        let r = background::run_with_progress(
+            &mut app,
+            true,
+            "Exporting b.png".into(),
+            None,
+            Some(Progress::new()),
+            |w| w("/b.png", b"x").map(|()| json!({})),
+            |_, r| r,
+        );
+        assert_eq!(r.unwrap()["background"], true);
+        let ctx = crate::testing::ui_context();
+        age(&mut app);
+        frame(&mut app, &ctx); // a new window measures itself unseen first
+        assert!(frame(&mut app, &ctx).contains("Exporting b.png"), "the window shows");
+        // The app reads the overlays the frame left, as it does in the running app.
+        app.ui_ctx = Some(ctx.clone());
+        assert!(!app.any_dialog_open(), "the progress window is no other dialog");
+        go.store(true, std::sync::atomic::Ordering::SeqCst);
+        background::wait_all(&mut app);
+    }
+
     #[test]
     fn continue_in_background_hides_it_and_the_export_goes_on() {
         let go = Arc::new(std::sync::atomic::AtomicBool::new(false));

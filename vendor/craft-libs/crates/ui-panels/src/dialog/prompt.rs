@@ -3,6 +3,7 @@
 use super::frame::DialogOutput;
 use super::modal::Dialog;
 use crate::choice::Checkbox;
+use crate::contract::overlay::LayerRole;
 use crate::contract::{Bind, NoValue, Outcome, Props as _, Show as _, ShowContainer as _};
 use crate::display::{Icon, Shade, Text};
 use crate::layout_components::{Row, Stack};
@@ -227,6 +228,8 @@ pub struct Prompt<'a> {
     escape: Option<DialogRole>,
     /// Whether the dialog reports the alert-dialog role, described by the message and any tone.
     alert: bool,
+    /// Whether its layer is a progress window's ([`LayerRole::Progress`]).
+    progress: bool,
 }
 
 impl<'a> Prompt<'a> {
@@ -241,7 +244,18 @@ impl<'a> Prompt<'a> {
             open: None,
             escape: None,
             alert: false,
+            progress: false,
         }
+    }
+
+    /// The prompt is a progress window: its layer is left out of the open overlays the app counts
+    /// (`overlay::any_open`), as it blocks nothing the user waits on. Counted, the app that shows it
+    /// only while no other dialog is open saw its own window of the pass before as another dialog,
+    /// left it out, saw none, showed it again, and so on: it blinked on and off while the job ran.
+    #[must_use]
+    pub(super) fn progress(mut self) -> Self {
+        self.progress = true;
+        self
     }
 
     /// The prompt is an alert: its node has the alert-dialog role and the message (including any tone) as its
@@ -303,7 +317,7 @@ impl<'a> Prompt<'a> {
 
     /// Shows the prompt.
     pub fn show(self, ui: &mut Ui) -> PromptOutput {
-        let Prompt { title, message, answers, extras, icon, open, escape, alert } = self;
+        let Prompt { title, message, answers, extras, icon, open, escape, alert, progress } = self;
         let (escape_at, enter_at) = (escape_answer(&answers, escape), default_answer(&answers));
         // With no available default answer (none, or a blocked one) focus stays off the buttons: landing on the first
         // other one would let Enter answer with it (Discard under a blocked Recover, Cancel in a job window).
@@ -334,6 +348,9 @@ impl<'a> Prompt<'a> {
         }
         if let Some(open) = open {
             dialog = dialog.opened(open);
+        }
+        if progress {
+            dialog = dialog.overlay(|o| o.role(LayerRole::Progress));
         }
         let mut extras = extras;
         let shown = dialog.show(ui, |ui, _| {
