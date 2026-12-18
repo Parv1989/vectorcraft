@@ -14,7 +14,23 @@ $workspacePattern = '(?m)(^\[workspace\.package\]\r?\nversion\s*=\s*")([^"]+)(")
 
 if ($ShowCurrent) {
     $current = [regex]::Match([System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Cargo.toml')), $workspacePattern)
-    if ($current.Success) { Write-Host "Current version: $($current.Groups[2].Value)" }
+    if (-not $current.Success) {
+        Write-Host 'Current version: (not found in Cargo.toml)'
+        exit 0
+    }
+    $now = $current.Groups[2].Value
+    Write-Host "  Current version : $now" -ForegroundColor Yellow
+    $parts = [regex]::Match($now, '^(\d+)\.(\d+)\.(\d+)')
+    if ($parts.Success) {
+        $major = [int]$parts.Groups[1].Value
+        $minor = [int]$parts.Groups[2].Value
+        $patch = [int]$parts.Groups[3].Value
+        Write-Host ''
+        Write-Host '  Next version suggestions:'
+        Write-Host ("    Bug fixes only    : {0}.{1}.{2}" -f $major, $minor, ($patch + 1)) -ForegroundColor Green
+        Write-Host ("    New features      : {0}.{1}.0" -f $major, ($minor + 1))
+        Write-Host ("    Big release       : {0}.0.0" -f ($major + 1))
+    }
     exit 0
 }
 

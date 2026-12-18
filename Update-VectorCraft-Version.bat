@@ -10,7 +10,7 @@ echo.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Update-VectorCraft-Version.ps1" -ShowCurrent
 echo.
 set "NEW_VERSION="
-set /p "NEW_VERSION=Enter the new version (example: 0.25.4): "
+set /p "NEW_VERSION=Enter the new version (major.minor.patch): "
 if not defined NEW_VERSION goto :invalid
 
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Update-VectorCraft-Version.ps1" -Version "%NEW_VERSION%"
