@@ -3636,6 +3636,21 @@ fn fit_artboard_fits_the_artboard_turned_with_the_view() {
     assert!(!on_canvas(boards[0].union(boards[1])), "fitted to the active artboard, not to both");
 }
 
+#[test]
+fn fit_artboard_shows_a_five_hundred_foot_board() {
+    let mut app = VectorcraftApp::new(Session::new(), Default::default());
+    let side = 500.0 * 12.0 * 72.0;
+    app.session.execute("file.new", &json!({"width": side, "height": side})).unwrap();
+    let ctx = crate::testing::ui_context();
+    frame(&mut app, &ctx, vec![]);
+    app.run("view.fitArtboard", json!({})).unwrap();
+    frame(&mut app, &ctx, vec![]);
+    let view = app.canvas_view().unwrap();
+    let board = app.session.active().unwrap().doc.artboards[0].rect;
+    assert!(view.quad(board).iter().all(|corner| view.rect.contains(*corner)), "the whole board fits");
+    assert!(view.zoom < 0.0313, "the fit can zoom below the usual stops");
+}
+
 // While the Type tool edits text, Space types a space: held, it shows no hand and a drag with it
 /// does not pan the view. Cmd+Space still zooms.
 #[test]

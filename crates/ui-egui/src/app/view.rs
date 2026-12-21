@@ -1,4 +1,4 @@
-use craft::behavior::{CanvasView, ZoomScheme};
+use craft::behavior::{CanvasView, ZoomFloor, ZoomScheme};
 use craft::ui::canvas::{NavigationOptions, ViewCommands, ViewRequest, WheelScheme};
 use serde_json::Value;
 use vectorcraft_engine::Prefs;
@@ -23,7 +23,14 @@ pub(crate) fn navigation(p: &Prefs) -> NavigationOptions {
 /// `print` screen points ([`crate::state::print_ppi`]; one document point per screen point when
 /// `None`) on a display of `native_ppp` pixels per point.
 pub(crate) fn zoom_scheme(print: Option<f64>, native_ppp: f32) -> ZoomScheme {
-    ZoomScheme::ILLUSTRATOR.with_hundred(crate::state::zoom_baseline(print) * f64::from(native_ppp))
+    let mut scheme = ZoomScheme::ILLUSTRATOR.with_hundred(crate::state::zoom_baseline(print) * f64::from(native_ppp));
+    scheme.floor = ZoomFloor::Fixed(crate::state::MIN_ZOOM);
+    scheme.rungs = &[
+        0.000001, 0.000002, 0.000005, 0.00001, 0.00002, 0.00005, 0.0001, 0.0002, 0.0005, 0.001, 0.002, 0.005, 0.01, 0.015, 0.02, 0.0313, 0.0417,
+        0.0625, 0.0833, 0.125, 0.1667, 0.25, 0.3333, 0.5, 0.6667, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0, 48.0, 64.0, 128.0,
+        256.0, 640.0,
+    ];
+    scheme
 }
 
 /// Whether view command `command` fits the view to the window (`Some(true)`), sets a zoom
@@ -266,7 +273,7 @@ impl VectorcraftApp {
             && before != after
             && let (Some(b), Some(a)) = (crate::state::print_ppi(on, before), crate::state::print_ppi(on, after))
         {
-            v.zoom = (v.zoom * a / b).clamp(0.0313, 640.0);
+            v.zoom = (v.zoom * a / b).clamp(crate::state::MIN_ZOOM, 640.0);
         }
         v.shown_ppi = Some(now);
     }

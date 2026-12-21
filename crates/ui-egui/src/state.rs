@@ -136,7 +136,7 @@ impl View {
     /// the zoom range; `None` when the canvas can't show it (a zoom or centre that isn't finite, a
     /// zoom of 0 or less).
     pub fn saved(v: &vectorcraft_engine::doc::SavedView) -> Option<Self> {
-        let zoom = v.zoom.clamp(0.0313, 640.0);
+        let zoom = v.zoom.clamp(crate::state::MIN_ZOOM, 640.0);
         v.is_usable().then(|| Self {
             zoom,
             fit_zoom: Some(zoom),
@@ -190,6 +190,9 @@ pub const ROTATE_VIEW_ANGLES: [(&str, f64); 12] = [
 /// reference density that display scaling is set against (a CSS inch).
 pub const REFERENCE_PPI: f64 = 96.0;
 
+/// Lowest supported zoom, allowing large artboards to fit small windows.
+pub const MIN_ZOOM: f64 = 0.000001;
+
 /// The pixel densities a measured display may have, in pixels per inch, before the display scale
 /// divides them into screen points. A size outside them is a wrong report (a projector or
 /// television that gives its aspect ratio as its size, or none).
@@ -215,7 +218,7 @@ pub fn zoom_baseline(print: Option<f64>) -> f64 {
 /// The zoom stops with 100% at [`zoom_baseline`]: the one scheme the status bar, the zoom
 /// commands and the canvas step through.
 fn zoom_stops(print: Option<f64>) -> ZoomScheme {
-    ZoomScheme::ILLUSTRATOR.with_hundred(zoom_baseline(print))
+    crate::app::view::zoom_scheme(print, 1.0)
 }
 
 /// The zoom `z` as the status bar shows it, in percent of [`zoom_baseline`].
@@ -232,13 +235,14 @@ pub fn zoom_from_display_percent(pct: f64, print: Option<f64>) -> f64 {
 /// the document's size does not enter. The stops count from [`zoom_baseline`]`(print)`; past the
 /// last stop in that direction, the zoom stays where it is.
 pub fn next_zoom(z: f64, up: bool, print: Option<f64>) -> f64 {
-    let stop = zoom_stops(print).step(z, if up { 1 } else { -1 }, vectorcraft_geom::Size::ZERO).clamp(0.0313, 640.0);
+    let stop = zoom_stops(print).step(z, if up { 1 } else { -1 }, vectorcraft_geom::Size::ZERO).clamp(crate::state::MIN_ZOOM, 640.0);
     if up { stop.max(z) } else { stop.min(z) }
 }
 
 /// Format for the tab/zoom field: up to 2 decimals, no trailing zeros.
 pub fn zoom_label(z: f64, print: Option<f64>) -> String {
-    let s = format!("{:.2}", zoom_display_percent(z, print));
+    let percent = zoom_display_percent(z, print);
+    let s = format!("{percent:.6}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
     format!("{s}%")
 }
@@ -1660,10 +1664,11 @@ mod tests {
         assert_eq!(print_ppi(true, Some(1600.0)), Some(1600.0), "and one at a scale below 1 many");
         assert_eq!(zoom_label(zoom_from_display_percent(100.0, dense), dense), "100%");
         let thin = print_ppi(true, Some(40.0));
-        assert!(next_zoom(0.0313, false, thin) >= 0.0313, "the last stop down stays in the zoom range");
+        assert!(next_zoom(MIN_ZOOM, false, thin) >= MIN_ZOOM, "the last stop down stays in the zoom range");
+        assert!(next_zoom(0.0313, false, thin) < 0.0313, "large artboards can zoom below the usual stops");
         assert!(next_zoom(600.0, true, print_ppi(true, Some(900.0))) <= 640.0, "and the last stop up");
         let reference = print_ppi(true, None);
-        assert!(next_zoom(0.0313, false, reference) <= 0.0313, "past the last stop, zooming out does not zoom in");
+        assert!(next_zoom(MIN_ZOOM, false, reference) <= MIN_ZOOM, "past the last stop, zooming out does not zoom in");
         assert!(next_zoom(640.0, true, thin) >= 640.0, "nor zooming in out");
     }
 
