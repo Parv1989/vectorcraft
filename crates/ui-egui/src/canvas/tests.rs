@@ -6628,3 +6628,35 @@ fn a_move_stops_snapping_to_guides_hidden_during_it() {
         assert!((centre - xf.to_doc(near).x).abs() < 1e-4 || snaps, "{hide:?}: unsnapped, it follows the pointer: {centre}");
     }
 }
+
+#[test]
+fn a_zoom_tool_click_zooms_in() {
+    let (mut app, ctx, before) = rectangle_tool();
+    app.select_tool("zoom");
+    app_step(&mut app, &ctx, vec![]);
+    let at = before.rect.center();
+    app_step(&mut app, &ctx, vec![egui::Event::PointerMoved(at), primary(at, true, egui::Modifiers::NONE)]);
+    app_step(&mut app, &ctx, vec![primary(at, false, egui::Modifiers::NONE)]);
+    for _ in 0..40 {
+        app_step(&mut app, &ctx, vec![]);
+    }
+    let after = app.canvas_view().unwrap();
+    assert!(after.zoom > before.zoom * 1.01, "a click zooms in: {} → {}", before.zoom, after.zoom);
+}
+
+#[test]
+fn a_hand_tool_drag_pans_the_view() {
+    let (mut app, ctx, before) = rectangle_tool();
+    app.select_tool("hand");
+    app_step(&mut app, &ctx, vec![]);
+    let at = before.rect.center();
+    let to = at + vec2(120.0, 60.0);
+    app_step(&mut app, &ctx, vec![egui::Event::PointerMoved(at), primary(at, true, egui::Modifiers::NONE)]);
+    for i in 1..=6 {
+        app_step(&mut app, &ctx, vec![egui::Event::PointerMoved(at + (to - at) * (i as f32 / 6.0))]);
+    }
+    app_step(&mut app, &ctx, vec![primary(to, false, egui::Modifiers::NONE)]);
+    let after = app.canvas_view().unwrap();
+    let moved = after.to_screen(Point::ZERO) - before.to_screen(Point::ZERO);
+    assert!(moved.x > 60.0 && moved.y > 30.0, "the drag pans the art along with the pointer: {moved:?}");
+}

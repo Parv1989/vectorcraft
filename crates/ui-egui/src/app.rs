@@ -138,6 +138,8 @@ impl VectorcraftApp {
                 spelling: Default::default(),
                 text_nodes: Default::default(),
                 momentary: None,
+                hand: None,
+                zoom_tool: None,
                 selection_box: None,
                 selection_bounds: None,
                 content_bounds: None,

@@ -623,7 +623,35 @@ pub(crate) fn run(app: &mut VectorcraftApp, ui: &mut Ui, pass: &ToolPass) -> Too
     let mut picked = ToolHostResponse::default();
     let mut response = if crate::dialogs::recolor::edit_tab::with_theme_pick(app, |app, tool| picked = host_run(app, ui, pass, tool)) {
         picked
+    } else if matches!(app.session.tool_id(), "hand" | "zoom")
+        && app.ui.screen_mode != 3
+        && !crate::dialogs::rearrange_artboards::refresh_placement(app)
+    {
+        // The selected Hand and Zoom tools are the canvas's own navigation tools, as the momentary ones are; the
+        // engine has no tool of its own for them.
+        let options = crate::app::view::navigation(&app.session.prefs);
+        let response = if app.session.tool_id() == "zoom" {
+            app.canvas.hand = None;
+            let mut zoom = app.canvas.zoom_tool.take().unwrap_or_else(|| craft::ui::canvas::ZoomTool::new(options));
+            zoom.options = options;
+            let response = host_run(app, ui, pass, &mut zoom);
+            app.canvas.zoom_tool = Some(zoom);
+            response
+        } else {
+            app.canvas.zoom_tool = None;
+            let mut hand = app.canvas.hand.take().unwrap_or_else(|| craft::ui::canvas::HandTool::new(options));
+            hand.options = options;
+            let response = host_run(app, ui, pass, &mut hand);
+            app.canvas.hand = Some(hand);
+            response
+        };
+        if response.gesture.is_some() && !view_tool_held(app) && ui.input(|i| i.pointer.primary_down() || i.pointer.primary_pressed()) {
+            crate::shortcuts::note_tool_use(app);
+        }
+        response
     } else {
+        app.canvas.hand = None;
+        app.canvas.zoom_tool = None;
         let mut tool = SessionTool::new(app, view_info, ui);
         let response = host_run_session(&mut tool, ui, pass);
         drop(tool);
