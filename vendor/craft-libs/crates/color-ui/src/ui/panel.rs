@@ -1005,7 +1005,10 @@ impl Body<'_> {
         let wells = self.inputs.wells.cloned().unwrap_or_else(|| {
             [PairWell::new(self.words.foreground.clone(), self.colors[0]), PairWell::new(self.words.background.clone(), self.colors[1])]
         });
-        let pair = SwatchPair::<()>::new(self.words.wells.clone(), wells, Bind::bound(&mut active)).popover(false).frame_active(true);
+        // Photoshop's Color panel keeps the foreground in front and frames the edited well; Illustrator's brings the
+        // edited Fill or Stroke to the front, as its toolbox does, so `X` swaps which one is on top.
+        let frame = self.layout == ColorPanelLayout::ForegroundBackground;
+        let pair = SwatchPair::<()>::new(self.words.wells.clone(), wells, Bind::bound(&mut active)).popover(false).frame_active(frame);
         let pair = match self.layout {
             ColorPanelLayout::ForegroundBackground => pair,
             ColorPanelLayout::FillStroke => pair.swap_button(self.words.swap_colors.clone()).default_button(self.words.default_colors.clone()),
