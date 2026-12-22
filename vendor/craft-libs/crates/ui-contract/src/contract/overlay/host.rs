@@ -170,8 +170,8 @@ pub(crate) fn host(ctx: &Context, layer: &Layer<'_>, body: &mut dyn FnMut(&mut U
     let cover = match overlay.rank {
         Rank::Modal { backdrop } => {
             let scrim = match backdrop {
-                Backdrop::Scrim => crate::style::scrim_color(&layer.env.tokens).gamma_multiply(layer.fade),
-                Backdrop::None => egui::Color32::TRANSPARENT,
+                Backdrop::Scrim if modal_scrim(ctx) => crate::style::scrim_color(&layer.env.tokens).gamma_multiply(layer.fade),
+                Backdrop::Scrim | Backdrop::None => egui::Color32::TRANSPARENT,
             };
             let through = crate::runtime::sampler::through(ctx, crate::runtime::egui::pass::current_viewport(ctx), layer.id);
             areas::show_cover_layer(ctx, areas::CoverLayer { id: cover_id, tier, screen: bounds, scrim, through, absorbs: !layer.exiting });
@@ -366,8 +366,8 @@ fn show_in_popup(
     let cover = match overlay.rank {
         Rank::Modal { backdrop } => {
             let scrim = match backdrop {
-                Backdrop::Scrim => crate::style::scrim_color(&layer.env.tokens).gamma_multiply(layer.fade),
-                Backdrop::None => egui::Color32::TRANSPARENT,
+                Backdrop::Scrim if modal_scrim(&ctx) => crate::style::scrim_color(&layer.env.tokens).gamma_multiply(layer.fade),
+                Backdrop::Scrim | Backdrop::None => egui::Color32::TRANSPARENT,
             };
             let cover_id = sub(layer.id, "cover");
             let through = crate::runtime::sampler::through(&ctx, crate::runtime::egui::pass::current_viewport(&ctx), layer.id);
@@ -541,4 +541,21 @@ pub(crate) fn host_window(ctx: &Context, layer: &Layer<'_>, rect: Rect) -> Layer
 /// service settled on. The end hook calls it once per pass, popup or no popup.
 pub fn paint_frame_layers(ctx: &Context) {
     crate::contract::ghost::paint(ctx);
+}
+
+/// The key under which [`set_modal_scrim`] keeps its choice in the context's memory.
+fn modal_scrim_key() -> egui::Id {
+    egui::Id::new("craft.overlay.modal_scrim_off")
+}
+
+/// Whether modals with a dimmed backdrop ([`Backdrop::Scrim`]) dim the window behind them in `ctx`: on unless the app
+/// turned it off. A modal without the dim still takes the presses below it.
+pub fn modal_scrim(ctx: &egui::Context) -> bool {
+    !ctx.data(|d| d.get_temp::<bool>(modal_scrim_key()).unwrap_or(false))
+}
+
+/// Turns the dim behind modal dialogs on or off for `ctx`, for an app whose dialogs leave the window behind them as it
+/// is.
+pub fn set_modal_scrim(ctx: &egui::Context, on: bool) {
+    ctx.data_mut(|d| d.insert_temp(modal_scrim_key(), !on));
 }

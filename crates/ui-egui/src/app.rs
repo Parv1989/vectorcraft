@@ -446,6 +446,8 @@ impl VectorcraftApp {
     /// [`Self::tick`]'s work.
     fn tick_frame(&mut self, ctx: &egui::Context) {
         self.ticked_pass = Some(ctx.cumulative_pass_nr());
+        // Dialogs leave the artwork behind them as it is, undimmed, so it stays readable while they preview a change.
+        craft::ui::contract::overlay::set_modal_scrim(ctx, false);
         let lang = self.ui_language();
         i18n::set_current(lang);
         // The engine gives new type the Japanese defaults while the UI is in Japanese.

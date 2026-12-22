@@ -908,7 +908,14 @@ impl BodyHooks<'_> {
 /// its own is the band.
 fn move_band(props: &ContainerProps, regions: &Regions, rect: Rect) -> Rect {
     if !props.header.is_some_and(|header| header.inline) {
-        return regions.header;
+        // The whole title area moves the window: from its top edge, over the padding and the band kept for the top
+        // grip, to the header's foot, across its whole width. The grips and the header's own controls, declared after
+        // the band or over it, keep their presses.
+        if !regions.header.is_positive() {
+            return regions.header;
+        }
+        let top = Rect::from_min_max(egui::pos2(rect.min.x, rect.min.y), egui::pos2(rect.max.x, regions.header.max.y));
+        return top.intersect(rect);
     }
     let line = regions.header.union(regions.body);
     let line = if props.end.is_some() { line.union(regions.end) } else { line };
