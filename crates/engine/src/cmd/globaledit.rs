@@ -909,10 +909,15 @@ pub type SimilarCache = std::cell::RefCell<Option<(u64, Options, Outlines)>>;
 /// Before Global Edit starts: with one supported object selected, the outlines of the other
 /// objects Start Global Edit would take now with the session's Global Edit Options, so the canvas
 /// shows them as soon as the object is selected. None while an interaction (a drag) is in
-/// progress, or when fewer than two objects would be taken. Kept per document revision and
+/// progress, or when fewer than two objects would be taken, and none (without a walk) while
+/// Selection & Anchor Display › Highlight Similar Objects is off. Kept per document revision and
 /// options, as finding them walks the whole document.
 pub fn similar(s: &Session) -> Outlines {
     let Some(st) = s.active() else { return vec![] };
+    if !s.prefs.highlight_similar_objects {
+        st.similar_outlines.take();
+        return vec![];
+    }
     if st.global_edit.is_some() || st.interaction.is_some() || st.selection.objects.len() != 1 {
         return vec![];
     }

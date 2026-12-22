@@ -120,6 +120,23 @@ fn selecting_one_object_highlights_the_similar_objects_before_global_edit_starts
 }
 
 #[test]
+fn highlight_similar_objects_off_outlines_the_matches_only_while_global_edit_is_on() {
+    use crate::cmd::globaledit::highlights;
+    let mut s = session();
+    let [a, ..] = squares(&mut s);
+    sel(&mut s, &[a]);
+    assert!(!highlights(&s).is_empty(), "on by default: the matches are outlined before the start");
+    s.execute("prefs.set", &json!({"key": "highlightSimilarObjects", "value": false})).unwrap();
+    assert!(highlights(&s).is_empty(), "off: nothing is outlined before Global Edit starts");
+    start(&mut s, a, json!({}));
+    assert!(!highlights(&s).is_empty(), "while Global Edit is on, its members are still outlined");
+    s.execute("select.globalEdit", &json!({})).unwrap();
+    assert!(highlights(&s).is_empty(), "stopped again, nothing is outlined");
+    s.execute("prefs.set", &json!({"key": "highlightSimilarObjects", "value": true})).unwrap();
+    assert!(!highlights(&s).is_empty(), "back on, the matches are outlined again");
+}
+
+#[test]
 fn the_canvas_highlights_similar_objects_before_the_start_with_the_selection_tool_only() {
     let mut s = session();
     let [a, b, ..] = squares(&mut s);
