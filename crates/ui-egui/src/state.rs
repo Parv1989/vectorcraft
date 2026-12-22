@@ -239,10 +239,17 @@ pub fn next_zoom(z: f64, up: bool, print: Option<f64>) -> f64 {
     if up { stop.max(z) } else { stop.min(z) }
 }
 
-/// Format for the tab/zoom field: up to 2 decimals, no trailing zeros.
+/// Format for the tab/zoom field: up to 2 decimals, no trailing zeros. A zoom under 1 % (a large
+/// artboard fitted to a window) keeps two significant digits, up to 6 decimals, so it never reads 0 %.
 pub fn zoom_label(z: f64, print: Option<f64>) -> String {
     let percent = zoom_display_percent(z, print);
-    let s = format!("{percent:.6}");
+    let decimals = if percent.abs() >= 1.0 || !percent.is_finite() || percent == 0.0 {
+        2
+    } else {
+        // 0.5 → 2, 0.05 → 3, 0.000123 → 5.
+        ((-percent.abs().log10()).floor() as usize + 2).min(6)
+    };
+    let s = format!("{percent:.decimals$}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
     format!("{s}%")
 }
@@ -1663,6 +1670,9 @@ mod tests {
         assert_eq!(print_ppi(true, Some(23.15)), Some(23.15), "a display at a large scale factor has few points to an inch");
         assert_eq!(print_ppi(true, Some(1600.0)), Some(1600.0), "and one at a scale below 1 many");
         assert_eq!(zoom_label(zoom_from_display_percent(100.0, dense), dense), "100%");
+        let label = |pct: f64| zoom_label(zoom_from_display_percent(pct, None), None);
+        assert_eq!(label(71.640316), "71.64%", "two decimals, as the tab and the zoom field show");
+        assert_ne!(label(0.0001234), "0%", "a zoom under 1 % keeps its digits");
         let thin = print_ppi(true, Some(40.0));
         assert!(next_zoom(MIN_ZOOM, false, thin) >= MIN_ZOOM, "the last stop down stays in the zoom range");
         assert!(next_zoom(0.0313, false, thin) < 0.0313, "large artboards can zoom below the usual stops");
