@@ -215,6 +215,25 @@ fn type_picks_up_font_and_size() {
     assert_eq!((st.size, justify, st.fill.color().unwrap().to_hex()), (12.0, preserved_alignment, "#00ff00".into()));
 }
 
+#[test]
+fn type_with_a_second_colour_gives_the_clicked_characters_attributes() {
+    let mut s = session();
+    let src = id_of(s.execute("text.create", &json!({"x": 10, "y": 300, "text": "Sample flows", "color": "#000000"})).unwrap());
+    // "flows" (bytes 7..12) red and larger, "Sample " black.
+    s.execute("text.setStyle", &json!({"id": src.0, "fill": "#ff0000", "size": 30, "start": 7, "end": 12})).unwrap();
+    let fill_of = |s: &Session, id| match &node(s, id).kind {
+        NodeKind::Text(t) => (t.first_style().fill.color().unwrap().to_hex(), t.first_style().size),
+        _ => panic!("not type"),
+    };
+    let dst = id_of(s.execute("text.create", &json!({"x": 10, "y": 400, "text": "Target"})).unwrap());
+    s.execute("appearance.copyFrom", &json!({"source": src.0, "at": 9})).unwrap();
+    assert_eq!(fill_of(&s, dst), ("#ff0000".into(), 30.0), "a click on `o` of `flows` gives its red and size");
+    s.execute("appearance.copyFrom", &json!({"source": src.0, "at": 1})).unwrap();
+    assert_eq!(fill_of(&s, dst).0, "#000000", "a click on `a` of `Sample` gives its black");
+    assert_eq!(fill_of(&s, src), ("#000000".into(), 12.0), "the source keeps its own two colours");
+    assert!(s.execute("appearance.copyFrom", &json!({"source": src.0, "at": "x"})).is_err(), "`at` must be a byte offset");
+}
+
 /// Sample document-space typography between text objects with different local transforms.
 #[test]
 fn scaled_type_pick_matches_effective_character_dimensions() {

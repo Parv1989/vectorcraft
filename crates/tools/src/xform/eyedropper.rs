@@ -541,6 +541,20 @@ fn selected_mesh_points(cx: &ToolContext, p: Point) -> Option<(NodeId, Vec<usize
     Some((leaf, crate::meshedit::color_points(m, p, tol)?))
 }
 
+/// The byte offset of the character of `t` under document point `p`: of the two characters beside
+/// the caret a click there would place, the one whose middle is nearer. None for type with no
+/// glyphs.
+fn char_at(t: &vectorcraft_doc::TextObject, p: Point) -> Option<usize> {
+    let lay = vectorcraft_text::layout(vectorcraft_text::FontDb::global(), t);
+    let q = t.xf.inverse() * p;
+    let caret = vectorcraft_text::hit_byte(&lay, q);
+    let middle = |g: &vectorcraft_text::PositionedGlyph| {
+        let along = vectorcraft_geom::Vec2::new(g.angle.cos(), g.angle.sin());
+        (q - (g.origin + along * (g.advance * 0.5))).hypot2()
+    };
+    lay.glyphs.iter().filter(|g| g.byte == caret || g.byte + g.len == caret).min_by(|a, b| middle(a).total_cmp(&middle(b))).map(|g| g.byte)
+}
+
 impl Tool for EyedropperTool {
     fn id(&self) -> &'static str {
         "eyedropper"
@@ -599,10 +613,16 @@ impl Tool for EyedropperTool {
                     self.alt_text_drag = Some((src, byte, byte));
                     return vec![];
                 }
-                let params = match how {
+                let mut params = match how {
                     Some(how) => json!({ "source": src.0, how: true }),
                     None => json!({ "source": src.0 }),
                 };
+                // Type gives the attributes of the character clicked, not of its first one.
+                if let Some(NodeKind::Text(t)) = cx.doc.node(src).map(|n| &n.kind)
+                    && let Some(at) = char_at(t, ev.pos)
+                {
+                    params["at"] = json!(at);
+                }
                 vec![Action::Exec("appearance.copyFrom".into(), params)]
             }
             Click::Sample { color, meshes, stop, .. } => {
