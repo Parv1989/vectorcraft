@@ -50,7 +50,7 @@ jobs:
       CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS: ${{ inputs.intel_cpu != 'generic' && format('-C target-cpu={0}', inputs.intel_cpu) || '' }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
 
       - name: Checkout craft-fonts
         uses: storytold/craft-common-actions/actions/checkout-craft-fonts@main
@@ -64,7 +64,7 @@ jobs:
           targets: ${{ matrix.target }}
 
       - name: Install Rust toolchain
-        uses: step-security/dtolnay-rust-toolchain@8dd607977d06adf4ed49b190381e74c17a9dd25f # v1.0.0
+        uses: step-security/dtolnay-rust-toolchain@b359fd585504ce357228f3cd44e1f2b184083459 # v1.0.1
         with:
           toolchain: ${{ steps.rust.outputs.toolchain }}
           targets: ${{ steps.rust.outputs.targets }}
@@ -102,7 +102,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout repository
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
 
       - name: Checkout craft-fonts
         uses: storytold/craft-common-actions/actions/checkout-craft-fonts@main
@@ -111,14 +111,14 @@ jobs:
 
       - name: Download Apple Silicon binaries
         if: inputs.arch == 'universal' || inputs.arch == 'aarch64'
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: vectorcraft-rust-aarch64-apple-darwin
           path: target/aarch64-apple-darwin/release
 
       - name: Download Intel binaries
         if: inputs.arch == 'universal' || inputs.arch == 'x86_64'
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: vectorcraft-rust-x86_64-apple-darwin
           path: target/x86_64-apple-darwin/release
